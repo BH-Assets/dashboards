@@ -189,6 +189,7 @@
      File: APDesk Documents hub/sov/<subcontract>.json (the portal Worker reads and writes the same file).
      ===================================================================== */
   var sovPath = function (num) { return 'hub/sov/' + String(num || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_') + '.json'; };
+  var sovDom = function (num) { return String(num || '').replace(/[^A-Za-z0-9_-]/g, '_'); };   // safe for element ids (numbers like "06162026 01-510.O")
   var sovKey = function (code, type) { return (String(code || '').trim() || '(no code)') + '|' + String(type || '').trim(); };
   var SOVK = { requested: ['Requested', 'warn'], submitted: ['To review', 'info'], returned: ['Returned', 'bad'], approved: ['Approved', 'ok'] };
   function sovChip(x) {
@@ -221,13 +222,13 @@
   function sovPanel(c) {
     var num = String(c.number).toUpperCase(), b = H.sov && H.sov[num], A = H.apd && H.apd.cm[num];
     var to = (b && b.to) || (A && (A.signer_email || A.vendor_primary_email)) || '';
-    var ask = function (label) { return '<div class="hub-sovask"><label class="hub-inline">Send to <input type="email" class="bh-input" id="sov-to-' + esc(num) + '" value="' + esc(to) + '" placeholder="trade partner email"></label><button class="bh-btn-outline" data-sovask="' + esc(num) + '">' + label + '</button></div>'; };
+    var ask = function (label) { return '<div class="hub-sovask"><label class="hub-inline">Send to <input type="email" class="bh-input" id="sov-to-' + sovDom(num) + '" value="' + esc(to) + '" placeholder="trade partner email"></label><button class="bh-btn-outline" data-sovask="' + esc(num) + '">' + label + '</button></div>'; };
     var h = '<div class="hub-sov"><div class="hub-eyebrow small">Subcontractor SOV breakdown</div>';
     var log = (b && b.log) || [], last = log[log.length - 1] || {};
     if (!b) h += '<p class="mut small">The trade partner splits each line below into the items they will bill against. Every line must allocate to $0.00 before they can submit.</p>' + ask('Ask for SOV breakdown');
     else if (b.status === 'requested' || b.status === 'returned') h += '<p class="small">' + (b.status === 'returned' ? 'Returned ' : 'Asked ') + esc(String(last.at || b.requestedAt || '').slice(0, 10)) + ' · waiting on ' + esc(b.to || 'the trade partner') + '.</p>' + ask('Send the link again');
     else if (b.status === 'submitted') h += '<p class="small"><b>Submitted ' + esc(String(b.submittedAt || '').slice(0, 10)) + '</b> by ' + esc(b.submittedBy || '') + (last.note ? ' · note: ' + esc(last.note) : '') + '</p>' + sovTable(b) +
-      '<label class="hub-note">Note (required to return)<textarea id="sov-note-' + esc(num) + '" rows="2"></textarea></label><div class="hub-actions"><button class="bh-btn" data-sovok="' + esc(num) + '">Approve breakdown</button><button class="bh-btn-outline hub-danger" data-sovback="' + esc(num) + '">Return to trade partner</button></div>';
+      '<label class="hub-note">Note (required to return)<textarea id="sov-note-' + sovDom(num) + '" rows="2"></textarea></label><div class="hub-actions"><button class="bh-btn" data-sovok="' + esc(num) + '">Approve breakdown</button><button class="bh-btn-outline hub-danger" data-sovback="' + esc(num) + '">Return to trade partner</button></div>';
     else if (b.status === 'approved') h += '<p class="small"><b>Approved</b> ' + esc(String(b.approvedAt || '').slice(0, 10)) + ' by ' + esc(b.approvedBy || '') + '. Pay apps bill against these lines.</p>' + sovTable(b) + ask('Ask for a new breakdown');
     return h + '</div>';
   }
@@ -266,7 +267,7 @@
   async function sovAction(kind, num) {
     var c = subs().concat(D().S.ref.woc || []).find(function (x) { return String(x.number).toUpperCase() === num; }), b = H.sov[num], m = me(), now = new Date().toISOString();
     try {
-      if (kind === 'ask') { D().msg('Sending…'); var bb = await sovAsk(c, ($('#sov-to-' + num) || {}).value); D().msg('Asked ' + bb.to + ' for the SOV breakdown on ' + num + '.'); }
+      if (kind === 'ask') { D().msg('Sending…'); var bb = await sovAsk(c, (document.getElementById('sov-to-' + sovDom(num)) || {}).value); D().msg('Asked ' + bb.to + ' for the SOV breakdown on ' + num + '.'); }
       else if (kind === 'ok') {
         D().msg('Checking the commitment in Procore…');
         var live = await liveLines(c), diff = [];
@@ -276,7 +277,7 @@
         b.status = 'approved'; b.approvedAt = now; b.approvedBy = m.name + ' <' + m.email + '>'; b.log.push({ s: 'approved', at: now, by: b.approvedBy, note: 'Checked against the Procore commitment lines.' });
         await writeJson(sovPath(num), b); D().msg('Breakdown approved for ' + num + '. Pay apps will bill against these lines.');
       } else if (kind === 'back') {
-        var note = String(($('#sov-note-' + num) || {}).value || '').trim(); if (!note) { D().msg('Add a note first: it goes to the trade partner.', true); return; }
+        var note = String((document.getElementById('sov-note-' + sovDom(num)) || {}).value || '').trim(); if (!note) { D().msg('Add a note first: it goes to the trade partner.', true); return; }
         b.status = 'returned'; b.log.push({ s: 'returned', at: now, by: m.name + ' <' + m.email + '>', note: note });
         var lk = await sovLink(num); await writeJson(sovPath(num), b);
         await sendMail([b.to], 'SOV Breakdown Returned - ' + b.project_number + ' - ' + b.vendor + ' - ' + b.number, sovMail(b, lk, 'returned', note), [], [m.email]);

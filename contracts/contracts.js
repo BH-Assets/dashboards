@@ -489,7 +489,9 @@
     R.vendors.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
     S.ref = R; return R;
   }
-  var typeCode = function (t) { return String((t && (t.code || t.name)) || '').trim().charAt(0).toUpperCase(); };
+  /* the cost type's code ("S", "O", "OC", "SVC"); 30 Nov 2026: was its first letter, so "O" matched "OC Owner Cost (Do Not Use)" */
+  var typeCode = function (t) { return String((t && (t.code || t.name)) || '').trim().toUpperCase(); };
+  var typeByCode = function (code) { code = String(code || '').trim().toUpperCase(); return code ? (S.ref.types || []).find(function (x) { return typeCode(x) === code; }) : null; };
   function nextNumber(typeKey, taken) {
     var pn = String(S.project.project_number || '').trim(), base = TYPES[typeKey].series;
     var newStyle = /^\d{4}-\d{2}$/.test(pn) || S.ref.numbers.some(function (n) { return pn && n.indexOf(pn) === 0; });
@@ -500,8 +502,12 @@
     }
     return '';
   }
+  var PO_BILL_TO = 'Bailey-Harris Construction Co., Inc.\nAttn: Accounts Payable\n1600 Bailey Harris Drive\nAuburn, AL 36830\npayables@baileyharris.com';
+  function jobAddress() { var p = S.project || {}; return [p.name ? (p.project_number ? p.project_number + ' ' : '') + p.name : '', p.address, [p.city, [p.state_code, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join('\n'); }
   function newRow(seed) {
-    return Object.assign({ id: Math.random().toString(36).slice(2), open: true, type: 'LF', vendorId: '', title: '', signatoryId: '', bhSignatoryId: S.me ? S.me.id : '', bond: 'No', scopeName: '', csi: '', submittalDate: '', proposalDate: '', adds: '', bMode: '', ownB: null, items: (function () { try { var T = pcTerms(); return T ? T.items.join('\n') : ''; } catch (_) { return ''; } })(), equipAvail: false, inclusions: '', exclusions: '', description: '', lines: [{ costCodeId: '', typeId: '', desc: '', amount: '' }], rider: null, riderPick: '' }, seed || {});
+    return Object.assign({ id: Math.random().toString(36).slice(2), open: true, type: 'LF', vendorId: '', title: '', signatoryId: '', bhSignatoryId: S.me ? S.me.id : '', bond: 'No',
+      /* purchase orders only (30 Nov 2026): Procore's PO form has Bill To (required), Ship To, Payment Terms, Delivery Date, Assigned To */
+      billTo: PO_BILL_TO, shipTo: jobAddress(), payTerms: '', deliveryDate: '', assigneeId: S.me ? S.me.id : '', scopeName: '', csi: '', submittalDate: '', proposalDate: '', adds: '', bMode: '', ownB: null, items: (function () { try { var T = pcTerms(); return T ? T.items.join('\n') : ''; } catch (_) { return ''; } })(), equipAvail: false, inclusions: '', exclusions: '', description: '', lines: [{ costCodeId: '', typeId: '', desc: '', amount: '' }], rider: null, riderPick: '' }, seed || {});
   }
   async function renderRows() {
     var host = $('#cm-rows'), T = pcTerms();
@@ -537,7 +543,7 @@
         '<button class="bh-btn-outline" data-act="toggle">' + (row.open ? 'Hide details' : 'Details') + '</button><button class="bh-btn-outline" data-act="del">Remove</button></div>' + (!row.open ? '</div>' : '<div class="cd-row-b">' +
         '<label>Type<select data-f="type">' + Object.keys(TYPES).map(function (k) { return '<option value="' + k + '"' + (k === row.type ? ' selected' : '') + '>' + TYPES[k].label + '</option>'; }).join('') + '</select></label>' +
         '<label class="wide">Vendor<select data-f="vendorId">' + vOpts(row.vendorId) + '</select></label>' +
-        '<label>P&amp;P bond required<select data-f="bond"><option' + (row.bond === 'No' ? ' selected' : '') + '>No</option><option' + (row.bond === 'Yes' ? ' selected' : '') + '>Yes</option></select></label>' +
+        (/^PO/.test(row.type) ? '' : '<label>P&amp;P bond required<select data-f="bond"><option' + (row.bond === 'No' ? ' selected' : '') + '>No</option><option' + (row.bond === 'Yes' ? ' selected' : '') + '>Yes</option></select></label>') +
         '<label class="wide">Title<input data-f="title" value="' + esc(row.title) + '"></label>' +
         '<label>Commitment signatory (vendor)<select data-f="signatoryId">' + uOpts(row.signatoryId, row.vendorId) + '</select></label>' +
         '<label>BH signatory (project PM)<select data-f="bhSignatoryId">' + uOpts(row.bhSignatoryId) + '</select></label>' +
@@ -554,7 +560,12 @@
               '<label class="full cd-check"><input type="checkbox" data-f="equipAvail"' + (row.equipAvail ? ' checked' : '') + '><span>Let this trade partner use BH equipment on site for loading/unloading, with a usage agreement. Leave unticked for the standard General Item 33 (BH equipment not available).</span></label>'
             : '') +
         (!lf ? '<label class="full">Description<textarea data-f="description" rows="2">' + esc(row.description) + '</textarea></label>' : '') +
-        (lf && row.bMode !== 'build' ? '' : '<label class="wide">' + (lf ? 'Scope inclusions for Attachment B (one per line)' : 'Inclusions (one per line)') + '<textarea data-f="inclusions">' + esc(row.inclusions) + '</textarea></label>' +
+        (/^PO/.test(row.type) ? '<label class="wide">Bill to (required in Procore)<textarea data-f="billTo" rows="4"' + (String(row.billTo || '').trim() ? '' : ' class="is-missing"') + '>' + esc(row.billTo) + '</textarea></label>' +
+          '<label class="wide">Ship to<textarea data-f="shipTo" rows="4">' + esc(row.shipTo) + '</textarea></label>' +
+          '<label>Payment terms<input data-f="payTerms" value="' + esc(row.payTerms) + '" placeholder="e.g. Net 30"></label>' +
+          '<label>Delivery date<input type="date" data-f="deliveryDate" value="' + esc(row.deliveryDate) + '"></label>' +
+          '<label>Assigned to (BH)<select data-f="assigneeId">' + uOpts(row.assigneeId) + '</select></label>' : '') +
+        (/^PO/.test(row.type) || (lf && row.bMode !== 'build') ? '' : '<label class="wide">' + (lf ? 'Scope inclusions for Attachment B (one per line)' : 'Inclusions (one per line)') + '<textarea data-f="inclusions">' + esc(row.inclusions) + '</textarea></label>' +
         '<label class="wide">' + (lf ? 'Accepted exclusions for Attachment B (one per line). Already added for you: Dumpsters (always), Bonds (unless this commitment needs a P&P bond), Sales taxes (only on tax-exempt jobs).' : 'Exclusions accepted (one per line)') + '<textarea data-f="exclusions">' + esc(row.exclusions) + '</textarea></label>') +
         '<div class="cd-lines"><table><thead><tr><th style="width:30%">Cost code</th><th style="width:16%">Cost type</th><th>Description</th><th style="width:14%">Amount</th><th style="width:40px"></th></tr></thead><tbody>' +
         row.lines.map(function (l, j) { return '<tr data-j="' + j + '"><td><select data-l="costCodeId">' + ccOpts(l.costCodeId) + '</select></td><td><select data-l="typeId">' + tOpts(l.typeId) + '</select></td><td><input data-l="desc" value="' + esc(l.desc) + '"></td><td><input class="amt" data-l="amount" value="' + esc(l.amount) + '"></td><td><button class="bh-btn-outline" data-act="dl" aria-label="Remove line">&times;</button></td></tr>'; }).join('') +
@@ -687,6 +698,7 @@
     if (!row.title.trim()) bad('Add a title.');
     if (!row.signatoryId) bad('Pick the commitment signatory (the vendor\'s signer); Procore requires it.');
     if (!row.bhSignatoryId) bad('Pick the BH signatory (the project PM); Procore requires it.');
+    if (isPO && !String(row.billTo || '').trim()) bad('Add the Bill To address; Procore requires it on purchase orders.');
     var total = 0;
     row.lines.forEach(function (l, j) {
       var n = j + 1, t = R.types.find(function (x) { return String(x.id) === String(l.typeId); }), c = typeCode(t);
@@ -695,6 +707,7 @@
       if (!l.typeId) bad('Line ' + n + ': pick a cost type.');
       if (!(num(l.amount) > 0)) bad('Line ' + n + ': enter an amount.');
       if (!c) return;
+      if (t && /do not use/i.test(t.name || '')) bad('Line ' + n + ': cost type ' + (t.code || '') + ' ' + t.name + ' is not used on commitments.');
       if (c === 'S' && !/^(LF|SF)$/.test(row.type)) bad('Line ' + n + ': cost type S is only for Long Form and Short Form subcontracts.');
       if (row.type === 'PSA' && c !== 'O') bad('Line ' + n + ': PSA lines must be cost type O.');
       if (isPO && 'OMX'.indexOf(c) < 0) bad('Line ' + n + ': PO lines must be O, M or X.');
@@ -761,7 +774,9 @@
     $('#cm-bin').onchange = function (e) { var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; addOwnBFiles(fs); };
     $('#cm-create').onclick = createReady;
   }
-  /* ---- bulk workbook (Commitments + Lines sheets) ---- */
+  /* ---- bulk workbook: one Commitments sheet, a row per line item. A commitment's first row carries its details;
+     more rows with the same Ref add lines (only Cost code / Cost type / Amount / Line description are read from them).
+     A Lines sheet (older template) still works. 30 Nov 2026. ---- */
   function typeOfLabel(s) { s = String(s).toLowerCase(); return /long/.test(s) ? 'LF' : /short/.test(s) ? 'SF' : /psa|professional/.test(s) ? 'PSA' : /off/.test(s) ? 'POOFF' : /po|purchase/.test(s) ? 'POON' : 'LF'; }
   function xlDate(v, weekday) {   // Excel stores a typed date as a day number
     if (!/^\d+(\.\d+)?$/.test(v) || Number(v) < 20000) return v;
@@ -783,13 +798,25 @@
       var wb = await BHDocs.readXlsx(new Uint8Array(await file.arrayBuffer()));
       var sheet = function (n) { var k = Object.keys(wb).find(function (x) { return x.trim().toLowerCase() === n; }); return k ? wb[k] : null; };
       var C = sheet('commitments'), L = sheet('lines');
-      if (!C || !L) throw new Error('it needs a Commitments sheet and a Lines sheet. Download the bulk template from this page.');
+      if (!C) throw new Error('it needs a Commitments sheet. Download the bulk template from this page.');
+      L = L || [[]];
       var hdr = function (rows) { var h = (rows[0] || []).map(function (x) { return String(x || '').trim().toLowerCase(); }); return function (row, name) { var i = h.indexOf(name); return i < 0 || !row ? '' : String(row[i] == null ? '' : row[i]).trim(); }; };
       var gc = hdr(C), gl = hdr(L), add = [], unknown = [], probs = [], lines = {};
       L.slice(1).forEach(function (r) { var ref = gl(r, 'ref'); if (ref) (lines[ref] = lines[ref] || []).push(r); });
+      var byRef = {};
+      var lineOf = function (r, title) {
+        var code1 = gc(r, 'cost code').replace(/\s/g, ''), tt1 = typeByCode(gc(r, 'cost type'));
+        var cc1 = R.costCodes.find(function (x) { return String(x.full_code || x.code || '').replace(/\s/g, '') === code1; });
+        if (code1 && !cc1) probs.push('Ref ' + (gc(r, 'ref') || '?') + ': cost code ' + code1 + ' is not on this job in Procore');
+        if (gc(r, 'cost type') && !tt1) probs.push('Ref ' + (gc(r, 'ref') || '?') + ': cost type ' + gc(r, 'cost type') + ' is not in Procore');
+        return { costCodeId: cc1 ? String(cc1.id) : '', typeId: tt1 ? String(tt1.id) : '', desc: gc(r, 'line description') || title, amount: num(gc(r, 'amount')) };
+      };
       C.slice(1).forEach(function (r) {
+        var ref = gc(r, 'ref');
+        /* another row with a Ref already seen = another line on that commitment (only its cost columns are read) */
+        if (ref && byRef[ref]) { if (gc(r, 'cost code') || gc(r, 'amount')) byRef[ref].lines.push(lineOf(r, byRef[ref].title)); return; }
         if (!gc(r, 'vendor') && !gc(r, 'title')) return;
-        var ref = gc(r, 'ref'), vn = gc(r, 'vendor');
+        var vn = gc(r, 'vendor');
         var v = R.vendors.find(function (x) { return normName(x.name) === normName(vn); }) || R.vendors.find(function (x) { return normName(vn) && normName(x.name).indexOf(normName(vn)) === 0; });
         if (!v) unknown.push(vn || '(blank vendor)');
         var type = typeOfLabel(gc(r, 'type')), b = gc(r, 'attachment b').toLowerCase(), extra = gc(r, 'extra section b items');
@@ -798,16 +825,24 @@
           scopeName: gc(r, 'scope name'), submittalDate: xlDate(gc(r, 'submittal deadline'), true), csi: gc(r, 'spec sections'), proposalDate: xlDate(gc(r, 'proposal date')),
           adds: gc(r, 'alternates and adds'), items: (T ? T.items.join('\n') : '') + (extra ? '\n' + extra : ''), inclusions: gc(r, 'scope inclusions'), exclusions: gc(r, 'accepted exclusions'),
           equipAvail: /^y/i.test(gc(r, 'bh equipment available')), description: gc(r, 'description'), lines: [] });
+        if (/^PO/.test(type)) {   // PO columns; blank = the defaults in newRow
+          if (gc(r, 'bill to')) row.billTo = gc(r, 'bill to');
+          if (gc(r, 'ship to')) row.shipTo = gc(r, 'ship to');
+          row.payTerms = gc(r, 'payment terms');
+          var dd = xlDate(gc(r, 'delivery date')); if (dd) { var dx = new Date(dd); row.deliveryDate = isNaN(dx) ? '' : dx.toISOString().slice(0, 10); }
+        }
         row.signatoryId = pickSignatory(row.vendorId, gc(r, 'vendor signatory'));
         (lines[ref] || []).forEach(function (l) {
           var code = gl(l, 'cost code').replace(/\s/g, ''), tc = gl(l, 'cost type').toUpperCase().charAt(0);
           var cc = R.costCodes.find(function (x) { return String(x.full_code || x.code || '').replace(/\s/g, '') === code; });
-          var tt = R.types.find(function (x) { return typeCode(x) === tc; });
+          var tt = typeByCode(gl(l, 'cost type'));
           row.lines.push({ costCodeId: cc ? String(cc.id) : '', typeId: tt ? String(tt.id) : '', desc: gl(l, 'description') || row.title, amount: num(gl(l, 'amount')) });
         });
-        if (!row.lines.length) { probs.push('Ref ' + (ref || '?') + ' (' + row.title + ') has no lines on the Lines sheet'); row.lines.push({ costCodeId: '', typeId: '', desc: '', amount: '' }); }
+        if (!row.lines.length && (gc(r, 'cost code') || gc(r, 'amount'))) row.lines.push(lineOf(r, row.title));
+        if (ref) byRef[ref] = row;
         add.push(row);
       });
+      add.forEach(function (row) { if (!row.lines.length) { probs.push('Ref ' + (row.ref || '?') + ' (' + row.title + ') has no cost code and amount'); row.lines.push({ costCodeId: '', typeId: '', desc: '', amount: '' }); } });
       if (!add.length) throw new Error('no commitments on the Commitments sheet.');
       if (S.rows.length === 1 && !S.rows[0].vendorId && !S.rows[0].title) S.rows = [];
       S.rows = S.rows.concat(add);
@@ -840,7 +875,7 @@
       if (!v) unknown.push(c[0].trim());
       var key = (v ? v.id : c[0]) + '|' + (c[2] || '').trim();
       var cc = R.costCodes.find(function (x) { return String(x.full_code || x.code || '').replace(/\s/g, '') === String(c[4] || '').replace(/\s/g, ''); });
-      var tt = R.types.find(function (x) { return typeCode(x) === String(c[5] || '').trim().toUpperCase().charAt(0); });
+      var tt = typeByCode(c[5]);
       if (!groups[key]) groups[key] = newRow({ type: typeOf(c[1]), vendorId: v ? String(v.id) : '', title: (c[2] || '').trim(), lines: [] });
       groups[key].lines.push({ costCodeId: cc ? String(cc.id) : '', typeId: tt ? String(tt.id) : '', desc: (c[2] || '').trim(), amount: num(c[3]) });
     });
@@ -904,7 +939,13 @@
     if (CF.validationNotes) vcf['custom_field_' + CF.validationNotes] = vNote;
     log(row.number + ': validated by ' + (S.me ? S.me.name || S.me.login : '?') + ' on ' + today + '. ' + vNote);
     var c = { number: row.number, title: row.title, vendor_id: Number(row.vendorId), status: 'Draft', executed: false, retainage_percent: ret };
-    if (row.type !== 'LF') { c.inclusions = toRich('rich', row.inclusions) || ''; c.exclusions = toRich('rich', row.exclusions) || ''; c.description = toRich('rich', row.description) || ''; }
+    if (isPO) {   // Procore's PO form: no inclusions/exclusions; Bill To, Ship To, Payment Terms, Delivery Date, Assigned To
+      c.description = toRich('rich', row.description) || '';
+      c.bill_to_address = String(row.billTo || '').trim(); c.ship_to_address = String(row.shipTo || '').trim();
+      if (String(row.payTerms || '').trim()) c.payment_terms = String(row.payTerms).trim();
+      if (row.deliveryDate) c.delivery_date = row.deliveryDate;
+      if (row.assigneeId) c.assignee_id = Number(row.assigneeId);
+    } else if (row.type !== 'LF') { c.inclusions = toRich('rich', row.inclusions) || ''; c.exclusions = toRich('rich', row.exclusions) || ''; c.description = toRich('rich', row.description) || ''; }
     var key = ep === 'work_order_contracts' ? 'work_order_contract' : 'purchase_order_contract';
     var body = {}; body[key] = c;
     log(row.number + ': creating ' + TY.label + ' for ' + (vendor ? vendor.name : row.vendorId) + '…');
@@ -940,6 +981,9 @@
     var back = await pc('GET', '/rest/v1.0/' + ep + '/' + made.id + '?project_id=' + pid);
     var miss = Object.keys(Object.assign({}, cfs, vcf)).filter(function (k) { var v = back.custom_fields && back.custom_fields[k]; v = v && v.value !== undefined ? v.value : v; return v == null || v === ''; });
     var nAtt = (back.attachments || []).length;
+    if (isPO) { var lost = [['bill_to_address', 'Bill To'], ['ship_to_address', 'Ship To'], ['payment_terms', 'Payment Terms'], ['delivery_date', 'Delivery Date'], ['assignee_id', 'Assigned To']]
+        .filter(function (k) { return c[k[0]] != null && c[k[0]] !== '' && (back[k[0]] == null || back[k[0]] === '') && !(k[0] === 'assignee_id' && back.assignee && back.assignee.id); }).map(function (k) { return k[1]; });
+      if (lost.length) log(row.number + ': Procore did NOT keep ' + lost.join(', ') + ' - fill them on the PO in Procore.'); }
     log(row.number + ': checked in Procore — ' + nAtt + ' attachment(s), retainage ' + back.retainage_percent + '%' + (miss.length ? ', custom fields NOT saved: ' + miss.join(', ') : ', custom fields saved') + '.');
     row.done = 'id ' + made.id;
     /* 24 Nov 2026: subcontracts ask the trade partner for their SOV breakdown straight away (POs don't) */
