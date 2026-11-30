@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' https://contracts-api.baileyharris.com https://pay.baileyharris.com https://graph.microsoft.com https://login.microsoftonline.com https://*.sharepoint.com https://storage.procore.com https://*.procore.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; frame-src https://login.microsoftonline.com; base-uri 'self'; object-src 'none'; form-action 'self' https://login.microsoftonline.com;">
 <title>Project Hub · Bailey-Harris</title>
-<link rel="stylesheet" href="contracts.css?v=20261124l">
+<link rel="stylesheet" href="contracts.css?v=20261130a">
 <link rel="stylesheet" href="/bh-shell.css">
 <script src="/bh-shell.js" defer></script>
 </head>
@@ -62,27 +62,29 @@
     <section id="v-commitments" class="cd-view" hidden>
       <div class="cd-head">
         <div>
-          <div class="bh-section-title">Commitments in Procore</div>
-          <p class="bh-caption">Every subcontract and PO on the job, checked against the prime contract. Click a row to see its cost codes.</p>
-        </div>
-      </div>
-      <div id="buy-list" class="hub-buy"></div>
-      <div class="cd-head" style="margin-top:28px">
-        <div>
           <div class="bh-section-title">New commitments</div>
           <p class="bh-caption" id="cm-caption">Fill the <a href="bulk-template.xlsx" download="Prime Contract Validator - bulk template.xlsx">bulk template</a>, upload it, add any own Attachment B files, sign off the warnings once, then create. Commitments land in Procore as Drafts for you to review before sending.</p>
         </div>
-        <div class="cd-actions">
-          <button class="bh-btn-outline" id="cm-paste" disabled>Upload bulk workbook</button>
-          <button class="bh-btn-outline" id="cm-bfiles" disabled>Add Attachment B files</button>
-          <button class="bh-btn-outline" id="cm-add" disabled>Add one row</button>
-          <input type="file" id="cm-xlsx" accept=".xlsx" hidden><input type="file" id="cm-bin" accept=".docx,.pdf" multiple hidden>
-          <button class="bh-btn" id="cm-create" disabled>Create validated rows in Procore</button>
+        <div class="cd-actions cd-actions-stack">
+          <div class="cd-actions">
+            <button class="bh-btn-outline" id="cm-paste" disabled>Upload bulk workbook</button>
+            <button class="bh-btn-outline" id="cm-bfiles" disabled>Add Attachment B files</button>
+            <button class="bh-btn-outline" id="cm-add" disabled>Add one row</button>
+            <input type="file" id="cm-xlsx" accept=".xlsx" hidden><input type="file" id="cm-bin" accept=".docx,.pdf" multiple hidden>
+          </div>
+          <button class="bh-btn" id="cm-create" disabled>Create commitments in Procore from validated rows</button>
         </div>
       </div>
       <div class="cd-pcsum" id="cm-pc"></div>
       <div id="cm-rows"></div>
       <div class="cd-log" id="cm-log" hidden></div>
+      <div class="cd-head" style="margin-top:28px">
+        <div>
+          <div class="bh-section-title">Commitments in Procore</div>
+          <p class="bh-caption">Every subcontract and PO on the job, checked against the prime contract. Click a row to see its cost codes.</p>
+        </div>
+      </div>
+      <div id="buy-list" class="hub-buy"></div>
     </section>
 
     <!-- ============ PAY APPS ============ -->
@@ -124,9 +126,9 @@
 <script src="/msal-browser.min.js"></script>
 <script src="jszip.min.js"></script>
 <script src="pdf.min.js"></script>
-<script src="contracts-docs.js?v=20261124l"></script>
-<script src="contracts.js?v=20261124l"></script>
-<script src="reminder-email.js?v=20261124l"></script>
-<script src="hub.js?v=20261124l"></script>
+<script src="contracts-docs.js?v=20261130a"></script>
+<script src="contracts.js?v=20261130a"></script>
+<script src="reminder-email.js?v=20261130a"></script>
+<script src="hub.js?v=20261130a"></script>
 </body>
 </html>
