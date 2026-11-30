@@ -942,6 +942,13 @@
     var nAtt = (back.attachments || []).length;
     log(row.number + ': checked in Procore — ' + nAtt + ' attachment(s), retainage ' + back.retainage_percent + '%' + (miss.length ? ', custom fields NOT saved: ' + miss.join(', ') : ', custom fields saved') + '.');
     row.done = 'id ' + made.id;
+    /* 24 Nov 2026: subcontracts ask the trade partner for their SOV breakdown straight away (POs don't) */
+    if (!isPO && window.BHHub && window.BHHub.sovAsk) {
+      var sg = (S.ref.users || []).find(function (u) { return String(u.id) === String(row.signatoryId); }), to = sg && (sg.email_address || sg.email || sg.login);
+      try { var sb = await window.BHHub.sovAsk({ id: made.id, number: row.number, title: row.title, vendor: { id: Number(row.vendorId), name: vendor ? vendor.name : '' } }, to, { fromCreator: true });
+        log(row.number + ': asked ' + sb.to + ' for the SOV breakdown (' + sb.lines.length + ' cost code line(s)).'); }
+      catch (e) { log(row.number + ': SOV breakdown NOT requested - ' + e.message + ' Ask from the Buyout tab.'); }
+    }
   }
   async function buildAttachments(row, T, vendor) {
     var TY = TYPES[row.type], out = [], pn = (S.project.project_number ? S.project.project_number + ' ' : '') + S.project.name;

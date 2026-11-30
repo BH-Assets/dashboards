@@ -145,6 +145,8 @@
     if (!S.pcRec) { el.innerHTML = '<p class="bh-caption">No prime contract loaded for this job.</p>'; return; }
     el.innerHTML = '<p class="bh-caption">Loading commitments from Procore…</p>';
     var R = await D().loadRef();
+    if (!H.sov) { H.sov = {}; await Promise.all((R.woc || []).map(function (c) { return readJson(sovPath(c.number), null).then(function (b) { H.sov[String(c.number).toUpperCase()] = b; }).catch(function () {}); })); }
+    if (!H.apd) { try { await apData(); } catch (_) {} }
     var all = (R.woc || []).map(function (c) { return { c: c, ep: 'work_order_contracts' }; }).concat((R.poc || []).map(function (c) { return { c: c, ep: 'purchase_order_contracts' }; }));
     all.sort(function (a, b) { return String(a.c.number).localeCompare(String(b.c.number)); });
     var total = 0, exec = 0, issues = 0;
@@ -155,11 +157,11 @@
       var lines = H.lines[key];
       return '<tr class="hub-buyrow' + (open ? ' is-open' : '') + '" data-key="' + esc(key) + '" tabindex="0" aria-expanded="' + open + '">' +
         '<td><span class="hub-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><a class="hub-pclink" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener" title="Open ' + esc(c.number) + ' in Procore"><b>' + esc(c.number) + '</b> <span aria-hidden="true">↗</span></a></td><td>' + esc((c.vendor && (c.vendor.company || c.vendor.name)) || '') + '</td><td class="mut">' + esc(c.title || '') + '</td><td>' + esc(type) + '</td>' +
-        '<td class="num">' + money(v) + '</td><td><span class="hub-pill ' + st[0] + '">' + esc(st[1]) + '</span></td><td class="hub-ck ' + ck.k + '">' + esc(ck.t) + '</td></tr>' +
-        (open ? '<tr class="hub-lines"><td colspan="7"><a class="hub-pclink small" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener">Open ' + esc(c.number) + ' in Procore ↗</a>' + (lines === 'loading' ? '<span class="bh-caption">Loading cost codes…</span>' : lines && lines.error ? '<span class="hub-ck bad">' + esc(lines.error) + '</span>' : linesTable(lines || [])) + '</td></tr>' : '');
+        '<td class="num">' + money(v) + '</td><td><span class="hub-pill ' + st[0] + '">' + esc(st[1]) + '</span></td><td class="hub-ck ' + ck.k + '">' + esc(ck.t) + '</td><td>' + sovChip(x) + '</td></tr>' +
+        (open ? '<tr class="hub-lines"><td colspan="8">' + (x.ep === 'work_order_contracts' ? sovPanel(c) : '') + '<a class="hub-pclink small" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener">Open ' + esc(c.number) + ' in Procore ↗</a>' + (lines === 'loading' ? '<span class="bh-caption">Loading cost codes…</span>' : lines && lines.error ? '<span class="hub-ck bad">' + esc(lines.error) + '</span>' : linesTable(lines || [])) + '</td></tr>' : '');
     });
     el.innerHTML = '<div class="hub-kpis small">' + [['Commitments', all.length], ['Committed', money(total).replace(/\.\d\d$/, '')], ['Executed', exec + ' of ' + all.length], ['Prime contract issues', issues]].map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(String(k[1])) + '</b></div>'; }).join('') + '</div>' +
-      '<div class="bh-table-wrap"><table class="bh-table hub-table"><thead><tr><th>Number</th><th>Trade partner</th><th>Scope</th><th>Type</th><th class="num">Value</th><th>Status</th><th>Prime contract check</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+      '<div class="bh-table-wrap"><table class="bh-table hub-table"><thead><tr><th>Number</th><th>Trade partner</th><th>Scope</th><th>Type</th><th class="num">Value</th><th>Status</th><th>Prime contract check</th><th>SOV breakdown</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
     $('#t-commitments').textContent = all.length + ' commitments · ' + (all.length - exec) + ' not executed';
   }
   function linesTable(L) {
@@ -179,6 +181,109 @@
       catch (e) { H.lines[key] = { error: 'Could not load the cost codes: ' + e.message + (e.status === 403 ? ' (the Contracts service needs its update deployed)' : '') }; }
     }
     renderBuy();
+  }
+
+  /* =====================================================================
+     SOV BREAKDOWN (24 Nov 2026): the trade partner splits each Procore commitment line (cost code + type)
+     into detail lines on the portal, "remaining to allocate" $0.00 on every line; the PM approves here.
+     File: APDesk Documents hub/sov/<subcontract>.json (the portal Worker reads and writes the same file).
+     ===================================================================== */
+  var sovPath = function (num) { return 'hub/sov/' + String(num || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_') + '.json'; };
+  var sovKey = function (code, type) { return (String(code || '').trim() || '(no code)') + '|' + String(type || '').trim(); };
+  var SOVK = { requested: ['Requested', 'warn'], submitted: ['To review', 'info'], returned: ['Returned', 'bad'], approved: ['Approved', 'ok'] };
+  function sovChip(x) {
+    if (x.ep !== 'work_order_contracts') return '<span class="mut">—</span>';
+    var b = H.sov && H.sov[String(x.c.number).toUpperCase()];
+    return b && SOVK[b.status] ? '<span class="hub-pill ' + SOVK[b.status][1] + '">' + SOVK[b.status][0] + '</span>' : '<span class="mut">Not asked</span>';
+  }
+  /* Procore commitment line items -> one line per cost code + type (same rule as commitment_lines_pull.js) */
+  function sovLines(items) {
+    var m = {}, order = [];
+    (items || []).forEach(function (li) {
+      var cc = li.cost_code || {}, ty = li.line_item_type || {}, cd = String(cc.full_code || cc.code || '').trim(), t = String(ty.code || '').trim();
+      var mm = cd.match(/^(.+)\.([A-Za-z0-9]{1,3})$/); if (mm && (!t || t.toUpperCase() === mm[2].toUpperCase())) { cd = mm[1]; t = t || mm[2]; }
+      var k = sovKey(cd, t);
+      if (!m[k]) { m[k] = { key: k, code: cd, type: t, desc: cc.name || li.description || '', amount: 0, n: 0 }; order.push(k); }
+      m[k].amount = r2(m[k].amount + Number(li.amount != null ? li.amount : (li.extended_amount || 0))); m[k].n++;
+      if (m[k].n === 1 && li.description) m[k].desc = li.description;
+      if (m[k].n === 2) m[k].desc = cc.name || m[k].desc;
+    });
+    return order.map(function (k) { var x = m[k]; delete x.n; return x; }).filter(function (x) { return x.amount; });
+  }
+  async function liveLines(c) { return sovLines(await D().pcAll('/rest/v1.0/work_order_contracts/' + c.id + '/line_items?project_id=' + D().S.project.id)); }
+  function sovTable(b) {
+    return '<table class="hub-subtable"><thead><tr><th>Cost code</th><th>Breakdown</th><th class="num">Amount</th></tr></thead><tbody>' + b.lines.map(function (L) {
+      var ds = (b.breakdown || {})[L.key] || [];
+      return '<tr class="tot"><td>' + esc([L.code, L.type].filter(Boolean).join('.')) + '</td><td>' + esc(L.desc || '') + '</td><td class="num">' + money(L.amount) + '</td></tr>' +
+        ds.map(function (d) { return '<tr><td></td><td>' + esc(d.desc) + '</td><td class="num">' + money(d.amount) + '</td></tr>'; }).join('');
+    }).join('') + '</tbody></table>';
+  }
+  function sovPanel(c) {
+    var num = String(c.number).toUpperCase(), b = H.sov && H.sov[num], A = H.apd && H.apd.cm[num];
+    var to = (b && b.to) || (A && (A.signer_email || A.vendor_primary_email)) || '';
+    var ask = function (label) { return '<div class="hub-sovask"><label class="hub-inline">Send to <input type="email" class="bh-input" id="sov-to-' + esc(num) + '" value="' + esc(to) + '" placeholder="trade partner email"></label><button class="bh-btn-outline" data-sovask="' + esc(num) + '">' + label + '</button></div>'; };
+    var h = '<div class="hub-sov"><div class="hub-eyebrow small">Subcontractor SOV breakdown</div>';
+    var log = (b && b.log) || [], last = log[log.length - 1] || {};
+    if (!b) h += '<p class="mut small">The trade partner splits each line below into the items they will bill against. Every line must allocate to $0.00 before they can submit.</p>' + ask('Ask for SOV breakdown');
+    else if (b.status === 'requested' || b.status === 'returned') h += '<p class="small">' + (b.status === 'returned' ? 'Returned ' : 'Asked ') + esc(String(last.at || b.requestedAt || '').slice(0, 10)) + ' · waiting on ' + esc(b.to || 'the trade partner') + '.</p>' + ask('Send the link again');
+    else if (b.status === 'submitted') h += '<p class="small"><b>Submitted ' + esc(String(b.submittedAt || '').slice(0, 10)) + '</b> by ' + esc(b.submittedBy || '') + (last.note ? ' · note: ' + esc(last.note) : '') + '</p>' + sovTable(b) +
+      '<label class="hub-note">Note (required to return)<textarea id="sov-note-' + esc(num) + '" rows="2"></textarea></label><div class="hub-actions"><button class="bh-btn" data-sovok="' + esc(num) + '">Approve breakdown</button><button class="bh-btn-outline hub-danger" data-sovback="' + esc(num) + '">Return to trade partner</button></div>';
+    else if (b.status === 'approved') h += '<p class="small"><b>Approved</b> ' + esc(String(b.approvedAt || '').slice(0, 10)) + ' by ' + esc(b.approvedBy || '') + '. Pay apps bill against these lines.</p>' + sovTable(b) + ask('Ask for a new breakdown');
+    return h + '</div>';
+  }
+  async function sovLink(num) {
+    var t = await D().tokens();
+    var r = await fetch(PORTAL + '/api/link', { method: 'POST', headers: { Authorization: 'Bearer ' + t.accessToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'sov', number: num }) });
+    var j = await r.json().catch(function () { return {}; }); if (!r.ok || !j.link) throw new Error(j.error || ('HTTP ' + r.status)); return j;
+  }
+  function sovMail(b, lk, kind, note) {
+    var btn = '<p><a href="' + esc(lk.link) + '" style="display:inline-block;background:#211e1e;color:#ffffff;padding:10px 18px;text-decoration:none;font-weight:700">' + (kind === 'returned' ? 'Fix my schedule of values' : 'Break down my schedule of values') + '</a></p>';
+    return '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#211e1e">' +
+      (kind === 'returned' ? '<p>Your schedule of values breakdown for subcontract ' + esc(b.number) + ' on ' + esc(b.project_number) + ' ' + esc(b.project) + ' needs a change before it can be approved:</p><p><b>' + esc(note) + '</b></p>'
+        : '<p>Please break down the schedule of values for subcontract <b>' + esc(b.number) + '</b>' + (b.title ? ' (' + esc(b.title) + ')' : '') + ' on ' + esc(b.project_number) + ' ' + esc(b.project) + ', ' + money(b.total) + '.</p><p>Split each line into the items you will bill against each month. Each line must add up exactly: the page shows what is left to allocate and lets you submit once every line reads $0.00. Your monthly pay applications will use these lines.</p>') +
+      btn + '<p style="font-size:12px;color:#6b6b6b">Private link for your company, works until ' + esc(new Date(lk.until + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })) + '. Please don\'t forward it outside your company.</p>' +
+      '<p>Questions? Reply to this email or contact ' + esc(me().name) + ' at ' + esc(me().email) + '.</p><p>Thank you,<br>Bailey-Harris Construction</p></div>';
+  }
+  /* ask (also called by the commitment creator right after it creates a subcontract) */
+  async function sovAsk(c, to, opts) {
+    opts = opts || {};
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(to || ''))) throw new Error('Enter the trade partner\'s email.');
+    var num = String(c.number).toUpperCase(), old = (H.sov && H.sov[num]) || await readJson(sovPath(num), null), m = me(), now = new Date().toISOString();
+    var resend = old && (old.status === 'requested' || old.status === 'returned');
+    var lines = resend ? old.lines : (opts.lines || await liveLines(c));   // one Procore read, only for a new request
+    if (!lines.length) throw new Error(c.number + ' has no line items in Procore yet.');
+    var b = resend ? old : { number: c.number, title: c.title || '', vendor: (c.vendor && (c.vendor.company || c.vendor.name)) || '', vendor_id: c.vendor && c.vendor.id, procore_id: c.id,
+      project_number: D().S.project.project_number || '', project: D().S.project.name || '', total: r2(lines.reduce(function (t, L) { return t + L.amount; }, 0)), lines: lines,
+      status: 'requested', breakdown: {}, requestedAt: now, log: (old && old.log) || [] };
+    b.to = to; b.requestedBy = m.email; b.requestedByName = m.name;
+    if (!resend && old && old.status === 'approved') b.log.push({ s: 'superseded', at: now, by: m.name + ' <' + m.email + '>', note: 'Replaced by a new request; the earlier approved breakdown is kept in this history.', previous: { lines: old.lines, breakdown: old.breakdown, approvedAt: old.approvedAt } });
+    b.log.push({ s: resend ? 'link sent again' : 'requested', at: now, by: m.name + ' <' + m.email + '>', note: 'Sent to ' + to + (opts.fromCreator ? ' by the commitment creator' : '') });
+    var lk = await sovLink(num);
+    await writeJson(sovPath(num), b); if (H.sov) H.sov[num] = b;
+    await sendMail([to], 'SOV Breakdown Requested - ' + b.project_number + ' - ' + b.vendor + ' - ' + b.number, sovMail(b, lk, 'requested'), [], [m.email]);
+    return b;
+  }
+  async function sovAction(kind, num) {
+    var c = subs().concat(D().S.ref.woc || []).find(function (x) { return String(x.number).toUpperCase() === num; }), b = H.sov[num], m = me(), now = new Date().toISOString();
+    try {
+      if (kind === 'ask') { D().msg('Sending…'); var bb = await sovAsk(c, ($('#sov-to-' + num) || {}).value); D().msg('Asked ' + bb.to + ' for the SOV breakdown on ' + num + '.'); }
+      else if (kind === 'ok') {
+        D().msg('Checking the commitment in Procore…');
+        var live = await liveLines(c), diff = [];
+        b.lines.forEach(function (L) { var x = live.find(function (y) { return y.key === L.key; }); if (!x || Math.abs(x.amount - L.amount) > 0.004) diff.push([L.code, L.type].filter(Boolean).join('.') + ' was ' + money(L.amount) + ', now ' + (x ? money(x.amount) : 'removed')); });
+        live.forEach(function (x) { if (!b.lines.some(function (L) { return L.key === x.key; })) diff.push([x.code, x.type].filter(Boolean).join('.') + ' added (' + money(x.amount) + ')'); });
+        if (diff.length) { D().msg('Not approved: the commitment changed in Procore since the breakdown was asked for (' + diff.join('; ') + '). Ask for a new breakdown.', true); return; }
+        b.status = 'approved'; b.approvedAt = now; b.approvedBy = m.name + ' <' + m.email + '>'; b.log.push({ s: 'approved', at: now, by: b.approvedBy, note: 'Checked against the Procore commitment lines.' });
+        await writeJson(sovPath(num), b); D().msg('Breakdown approved for ' + num + '. Pay apps will bill against these lines.');
+      } else if (kind === 'back') {
+        var note = String(($('#sov-note-' + num) || {}).value || '').trim(); if (!note) { D().msg('Add a note first: it goes to the trade partner.', true); return; }
+        b.status = 'returned'; b.log.push({ s: 'returned', at: now, by: m.name + ' <' + m.email + '>', note: note });
+        var lk = await sovLink(num); await writeJson(sovPath(num), b);
+        await sendMail([b.to], 'SOV Breakdown Returned - ' + b.project_number + ' - ' + b.vendor + ' - ' + b.number, sovMail(b, lk, 'returned', note), [], [m.email]);
+        D().msg('Returned to ' + b.to + ' with your note and a new link.');
+      }
+    } catch (e) { D().msg(e.message, true); }
+    renderBuy().catch(function (e) { D().msg(e.message, true); });
   }
 
   /* =====================================================================
@@ -514,6 +619,9 @@
   }
   function compareTable(row, K, forEmail) {
     var f = row.f, ctd = nn(f.CompletedToDate), ret = nn(f.RetainageHeld), prev = nn(f.PreviousPayments), earned = ctd != null && ret != null ? r2(ctd - ret) : null;
+    /* work in place and stored materials, from the portal's schedule of values (an emailed pay app has no SOV lines) */
+    var sov = null; try { sov = JSON.parse(f.SOVLines || 'null'); } catch (_) {}
+    var stored = Array.isArray(sov) ? r2(sov.reduce(function (t, l) { return t + (Number(l.stored) || 0); }, 0)) : null, inPlace = stored != null && ctd != null ? r2(ctd - stored) : null;
     var dif = function (a, b) { return a != null && b != null && Math.abs(a - b) > 1; };
     var cell = function (v, ref) { if (v == null) return forEmail ? '—' : '<span class="mut">—</span>'; var off = dif(ref, v);
       return money(v) + (forEmail ? (off ? ' *' : '') : (ref == null ? '' : off ? ' <span class="hub-pill bad">' + (ref - v > 0 ? '+' : '−') + money(Math.abs(r2(ref - v))) + '</span>' : ' <span class="hub-pill ok">✓</span>')); };
@@ -524,17 +632,19 @@
       ['1. Original contract', nn(f.OriginalContract), C.orig, P.orig],
       ['2. Approved change orders', nn(f.ChangeOrders), C.cos, P.cos],
       ['3. Adjusted contract', nn(f.AdjustedContract), C.adj, P.adj],
-      ['4. Completed and stored to date', ctd, K.ce ? { plain: C.ctd } : null, null, K.ce && ctd != null ? 'CE has ' + money(C.ctd) + ' billed through ' + (C.lastPr || 'its last invoice') + '; this pay app adds ' + money(r2(ctd - C.ctd)) : ''],
-      ['5. Retainage', ret, K.ce ? { plain: C.ret } : null, P.ret, (P.rule ? 'Procore: ' + P.rule + ' on line 4' : '') + (K.ce ? (P.rule ? '. ' : '') + 'CE column: held through ' + (C.lastPr || 'last invoice') : '')],
-      ['6. Earned less retainage', earned, null, null],
-      ['7. Less previous approved applications for payment', prev, K.ce ? C.prev : null, K.deskPrev ? K.deskPrev.v : null, prevNote + (K.deskPrev ? ' (Procore column)' : '')],
-      ['8. Balance due this period', nn(f.BalanceDue), null, null, earned != null && prev != null && dif(r2(earned - prev), nn(f.BalanceDue)) ? 'Lines 6 − 7 = ' + money(r2(earned - prev)) : '']
+      ['4. Value of work in place', inPlace, null, null, stored == null ? 'Not split on this pay app (no schedule of values)' : ''],
+      ['5. Value of stored materials', stored, null, null, ''],
+      ['6. Total completed work and stored materials to date', ctd, K.ce ? { plain: C.ctd } : null, null, K.ce && ctd != null ? 'CE has ' + money(C.ctd) + ' billed through ' + (C.lastPr || 'its last invoice') + '; this pay app adds ' + money(r2(ctd - C.ctd)) : ''],
+      ['7. Less retainage', ret, K.ce ? { plain: C.ret } : null, P.ret, (P.rule ? 'Procore: ' + P.rule + ' on line 6' : '') + (K.ce ? (P.rule ? '. ' : '') + 'CE column: held through ' + (C.lastPr || 'last invoice') : '')],
+      ['8. Total completed and stored, less retainage', earned, null, null],
+      ['9. Less previous approved applications for payment', prev, K.ce ? C.prev : null, K.deskPrev ? K.deskPrev.v : null, prevNote + (K.deskPrev ? ' (Procore column)' : '')],
+      ['10. Balance due this payment estimate', nn(f.BalanceDue), null, null, earned != null && prev != null && dif(r2(earned - prev), nn(f.BalanceDue)) ? 'Lines 8 − 9 = ' + money(r2(earned - prev)) : '']
     ];
     if (K.disc) { rows.push(['Less 2% discount', -K.disc, null, null, K.discFrom]); rows.push(['Net payment after discount', K.net, null, null, '']); }
     var tdS = forEmail ? ' style="padding:4px 10px;border-bottom:1px solid #e8e6e7;text-align:right"' : ' class="num"', thS = forEmail ? ' style="padding:4px 10px;text-align:right;color:#484b4d"' : ' class="num"';
     var lab = forEmail ? ' style="padding:4px 10px 4px 0;border-bottom:1px solid #e8e6e7"' : '';
     return '<table class="hub-cmp"' + (forEmail ? ' style="border-collapse:collapse;font-size:13px"' : '') + '><thead><tr><th' + (forEmail ? ' style="text-align:left;color:#484b4d"' : '') + '>Attachment G</th><th' + thS + '>Pay app</th><th' + thS + '>CE</th><th' + thS + '>Procore</th></tr></thead><tbody>' +
-      rows.map(function (x, i) { var b = i === 7 || x[0].indexOf('Net') === 0;
+      rows.map(function (x, i) { var b = x[0].indexOf('10.') === 0 || x[0].indexOf('Net') === 0;
         return '<tr' + (b && !forEmail ? ' class="tot"' : '') + '><td' + lab + '>' + (b ? '<b>' + esc(x[0]) + '</b>' : esc(x[0])) + (x[4] ? '<div class="mut small"' + (forEmail ? ' style="color:#6b6b6b;font-size:11px"' : '') + '>' + esc(x[4]) + '</div>' : '') + '</td><td' + tdS + '>' + (x[1] == null ? '—' : (b ? '<b>' + mny(x[1]) + '</b>' : mny(x[1]))) + '</td><td' + tdS + '>' + (x[2] && typeof x[2] === 'object' ? plain(x[2].plain) : cell(x[2], x[1])) + '</td><td' + tdS + '>' + cell(x[3], x[1]) + '</td></tr>'; }).join('') +
       '</tbody></table>' + (forEmail ? '<p style="font-size:11px;color:#6b6b6b">* differs from the pay app by more than $1. CE as of ' + esc(H.apd && H.apd.ceAsOf ? String(H.apd.ceAsOf).slice(0, 10) : '?') + '; Procore from the commitments pull.</p>' : '');
   }
@@ -632,6 +742,10 @@
     if (t.dataset && t.dataset.review) { H.sel = (H.rows || []).find(function (r) { return String(r.id) === t.dataset.review; }) || null; renderPay(); var rv = $('#pay-review'); if (rv && rv.scrollIntoView && window.innerWidth < 1100) rv.scrollIntoView({ behavior: 'smooth' }); return; }
     if (t.dataset && t.dataset.decide) { decide(t.dataset.decide); return; }
     if (t.dataset && t.dataset.openpay) { openPay(t.dataset.openpay); return; }
+    if (t.dataset && t.dataset.sovask) { sovAction('ask', t.dataset.sovask); return; }
+    if (t.dataset && t.dataset.sovok) { sovAction('ok', t.dataset.sovok); return; }
+    if (t.dataset && t.dataset.sovback) { sovAction('back', t.dataset.sovback); return; }
+    if (t.closest && t.closest('.hub-sov')) return;   // clicks inside the panel don't collapse the row
     if (t.dataset && t.dataset.file != null) { var fs = $('#pay-review')._files || []; if (fs[+t.dataset.file]) openFile(fs[+t.dataset.file]); return; }
     if (t.hasAttribute && t.hasAttribute('data-close')) { H.sel = null; renderPay(); return; }
     if (t.dataset && t.dataset.field) { insertField(t.dataset.field); return; }
@@ -645,7 +759,8 @@
   document.addEventListener('change', function (e) { if (e.target.id === 'pay-notify') saveNotify(e.target.checked); if (e.target.id === 'pay-period') { H.period = e.target.value; H.sel = null; renderPay(); } if (e.target.id === 'em-as') renderPreview(); });
 
   window.BHHub = {
-    job: function () { H.rows = null; H.sel = null; H.job = null; H.lines = {}; H.open = {}; H.period = null; summary(); if (H.view !== 'prime') this.show(H.view); },
+    sovAsk: function (c, to, opts) { return sovAsk(c, to, opts); },
+    job: function () { H.sov = null; H.rows = null; H.sel = null; H.job = null; H.lines = {}; H.open = {}; H.period = null; summary(); if (H.view !== 'prime') this.show(H.view); },
     summary: summary,
     signedIn: function () { if (H.view === 'pay') loadMine(); },
     ready: function () { var m = location.hash.match(/^#pay\/item\/(\d+)/); if (m || H.pendingId) openPay(m ? m[1] : H.pendingId); },

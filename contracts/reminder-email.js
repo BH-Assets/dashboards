@@ -82,7 +82,7 @@
         return '<tr><td bgcolor="' + bg + '" style="background:' + bg + ';padding:9px 12px;font-family:' + FONT + ';font-size:14px;line-height:20px;color:' + INK + '"><b>CO #' + esc(x.no) + '</b>' + (x.title ? ' ' + esc(x.title) : '') + ' · ' + (x.isNew ? '<b>' + esc(x.why) + '</b>' : esc(x.why)) + '</td><td bgcolor="' + bg + '" align="right" style="background:' + bg + ';padding:9px 12px;font-family:' + FONT + ';font-size:14px;line-height:20px;color:' + INK + ';white-space:nowrap">' + money(x.amount) + '</td></tr><tr><td colspan="2" style="height:4px;font-size:0;line-height:0">&nbsp;</td></tr>';
       }).join('') + '</table>' : '') +
       (s.rec ? label('OUR RECORDS (THROUGH PAY APP #' + s.rec.pr + ')') + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' +
-        row('Completed and stored to date', money(s.rec.ctd)) + row('Retainage held' + (s.retText ? ' · ' + esc(s.retText) : ''), money(s.rec.ret)) + row('Previous payments (line 7)', money(s.rec.prev), { last: !s.last }) +
+        row('Completed and stored to date', money(s.rec.ctd)) + row('Retainage held' + (s.retText ? ' · ' + esc(s.retText) : ''), money(s.rec.ret)) + row('Previous approved applications (line 9)', money(s.rec.prev), { last: !s.last }) +
         (s.last ? row('Last check · #' + esc(s.last.check) + ' on ' + esc(us(s.last.date)), money(s.last.amount), { muted: true, last: true }) : '') + '</table>'
         : '<div style="margin:12px 0 0;font-size:13px;line-height:19px;color:' + MUTED + '">No pay applications on our records yet: this will be Pay App #1.</div>') +
       '</td></tr></table>';
@@ -108,7 +108,7 @@
     L.push(dots('Adjusted contract for Pay App #' + (s.nextPr || 1), money(s.adj)));
     if (cos.length) { L.push('', 'CHANGE ORDERS'); cos.forEach(function (x) { L.push('  CO #' + x.no + (x.title ? ' ' + x.title : '') + ' · ' + x.why + ' · ' + money(x.amount)); }); }
     if (s.rec) {
-      L.push('', 'OUR RECORDS (THROUGH PAY APP #' + s.rec.pr + ')', dots('Completed and stored to date', money(s.rec.ctd)), dots('Retainage held' + (s.retText ? ' (' + s.retText + ')' : ''), money(s.rec.ret)), dots('Previous payments (line 7)', money(s.rec.prev)));
+      L.push('', 'OUR RECORDS (THROUGH PAY APP #' + s.rec.pr + ')', dots('Completed and stored to date', money(s.rec.ctd)), dots('Retainage held' + (s.retText ? ' (' + s.retText + ')' : ''), money(s.rec.ret)), dots('Previous approved applications (line 9)', money(s.rec.prev)));
       if (s.last) L.push(dots('Last check #' + s.last.check + ' on ' + us(s.last.date), money(s.last.amount)));
     } else L.push('', 'No pay applications on our records yet: this will be Pay App #1.');
     return L.join('\n');
