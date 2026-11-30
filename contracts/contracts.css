@@ -230,3 +230,7 @@ body.hub-page{background:#f7f5f1;margin:0}
 .cd-actions-stack{flex-direction:column;align-items:flex-end}
 .cd-actions-stack > .cd-actions{justify-content:flex-end}
 @media (max-width:720px){.cd-actions-stack{align-items:stretch}.cd-actions-stack > .cd-actions{justify-content:flex-start}}
+/* compliance dashboard line under the vendor (30 Nov 2026) */
+.cd-comp{font-size:12px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--bh-slate,#484b4d)}
+.cd-comp a{color:var(--bh-navy,#002f5f)}
+.cd-comp.is-warn{color:#9a5b00;font-weight:600}

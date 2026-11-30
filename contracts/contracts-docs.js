@@ -54,6 +54,48 @@
            builderRiskOwner, projectItems:[..], alternates:[{label,status}], scopeLines:[{desc,amount}],
            submittalDate, scopeName, csi:[..], inclusions:[..], exclusions:[..],
            proposalDate, adds:[{desc,amount}], equipAvailable, billingDate:'20th', retPct:5, retDuration:'Thru 50%' } */
+  /* ---------- fields Word keeps outside the paragraph text (30 Nov 2026) ----------
+     B, C and F hold the project name in a content control bound to customXml (CoverPageProperties/Abstract):
+     Word re-reads the bound value on open, so the control AND the customXml value are both set. D uses legacy
+     FORMTEXT fields whose shown text is the field result. */
+  function ctlValue(name, d) {
+    name = norm(name).toLowerCase();
+    if (/project/.test(name) && /(city|location|state)/.test(name)) return d.projectCity;
+    if (/project/.test(name) && /(name|number)/.test(name)) return d.projectNumName;
+    if (/^(contractor|subcontractor|vendor|company|trade partner)( name)?$/.test(name)) return d.subName;
+    return null;
+  }
+  function setRunsText(x, val) {
+    var first = true;
+    return x.replace(/<w:t(\s[^>]*)?>[^<]*<\/w:t>/g, function () { var o = first ? '<w:t xml:space="preserve">' + esc(val) + '</w:t>' : '<w:t></w:t>'; first = false; return o; })
+      .replace(/<w:rStyle w:val="PlaceholderText"\/>/g, '');
+  }
+  function fillControls(xml, d) {
+    xml = xml.replace(/<w:sdt>([\s\S]*?)<\/w:sdt>/g, function (all) {
+      var pr = (all.match(/<w:sdtPr>[\s\S]*?<\/w:sdtPr>/) || [''])[0];
+      var nm = (pr.match(/<w:alias w:val="([^"]*)"/) || pr.match(/<w:tag w:val="([^"]*)"/) || [, ''])[1];
+      var val = ctlValue(unesc(nm), d);
+      if (val == null || val === '' || !/<w:sdtContent>[\s\S]*<w:t[\s>]/.test(all)) return all;
+      return all.replace(pr, pr.replace(/<w:showingPlcHdr\/>/g, '')).replace(/<w:sdtContent>([\s\S]*)<\/w:sdtContent>/, function (m, inner) { return '<w:sdtContent>' + setRunsText(inner, val) + '</w:sdtContent>'; });
+    });
+    // legacy FORMTEXT fields: replace the shown result when it still reads as the label
+    xml = xml.replace(/(<w:fldChar [^>]*w:fldCharType="separate"[^>]*\/>)([\s\S]*?)(<w:fldChar [^>]*w:fldCharType="end"[^>]*\/>)/g, function (all, a, mid, z) {
+      var val = ctlValue(textOf(mid).replace(/[:\s]+$/, ''), d);
+      return val ? a + setRunsText(mid, val) + z : all;
+    });
+    return xml;
+  }
+  async function fillCustomXml(zip, d) {
+    var items = Object.keys(zip.files).filter(function (n) { return /^customXml\/item\d+\.xml$/.test(n); });
+    for (var i = 0; i < items.length; i++) {
+      var x = await zip.file(items[i]).async('string');
+      var y = x.replace(/<((?:\w+:)?Abstract)>[^<]*<\/\1>/g, function (m, tag) { return '<' + tag + '>' + esc(d.projectNumName || '') + '</' + tag + '>'; });
+      if (y !== x) zip.file(items[i], y);
+    }
+  }
+  var PH_PROJECT = /<<\s*Project\s*(?:Number\s*(?:&|and|\/)\s*Name|Name\s*(?:&|and|\/)\s*Number|Name)\s*>>/gi;
+
+  /* ---------- Attachment B builder ---------- */
   async function buildAttachmentB(bytes, d) {
     var zip = await JSZipRef.loadAsync(bytes);
     var xml = await zip.file('word/document.xml').async('string');
@@ -163,7 +205,8 @@
     }
 
     D.els = els;
-    zip.file('word/document.xml', stripHighlight(joinBody(D)));
+    zip.file('word/document.xml', fillControls(stripHighlight(joinBody(D)), d));
+    await fillCustomXml(zip, d);
     return { bytes: await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }), log: log };
   }
 
@@ -269,12 +312,11 @@
     var zip = await JSZipRef.loadAsync(bytes);
     var names = Object.keys(zip.files).filter(function (n) { return /^word\/(document|header\d*|footer\d*)\.xml$/.test(n); });
     for (var k = 0; k < names.length; k++) {
-      var xml = await zip.file(names[k]).async('string');
+      var xml = fillControls(await zip.file(names[k]).async('string'), d);
       xml = xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function (p) {
         var t = textOf(p);
         if (!/<<|«/.test(t)) return p;
-        var n = t.replace(/<<\s*Project Number\s*(&|and)\s*Name\s*>>/gi, d.projectNumName || '')
-                 .replace(/<<\s*Project Name\s*>>/gi, d.projectNumName || '')
+        var n = t.replace(PH_PROJECT, d.projectNumName || '')
                  .replace(/<<\s*Project City, State\s*>>/gi, d.projectCity || '')
                  .replace(/<<\s*Subcontractor Name\s*>>/gi, d.subName || '');
         return n === t ? p : setParaText(p, n);
@@ -288,12 +330,16 @@
           return p + setParaText(p, 'Owner-required Additional Insureds for this project (per the Prime Contract): ' + String(d.ownerAI).replace(/\s+/g, ' ').trim());
         });
       }
+      // Attachment F header block: a stand-alone "Project Location" line (outside any table) is the placeholder for the city
+      if (d.projectCity) xml = xml.split(/(<w:tbl>[\s\S]*?<\/w:tbl>)/).map(function (seg) {
+        return /^<w:tbl>/.test(seg) ? seg : seg.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function (p) { return norm(textOf(p)) === 'Project Location' && p.indexOf('<w:sdt') < 0 ? setParaText(p, d.projectCity) : p; });
+      }).join('');
       // table rows: label cell then empty value cell
       xml = xml.replace(/<w:tr[ >][\s\S]*?<\/w:tr>/g, function (r) {
         var cs = r.match(/<w:tc>[\s\S]*?<\/w:tc>/g) || [];
         for (var c = 0; c < cs.length - 1; c++) {
           var lab = norm(textOf(cs[c])).replace(/:$/, '');
-          var val = /^Project Number\/Name$/i.test(lab) ? d.projectNumName : /^Project Location$/i.test(lab) ? d.projectCity : null;
+          var val = /^Project (Number\/Name|Name)$/i.test(lab) ? d.projectNumName : /^Project Location$/i.test(lab) ? d.projectCity : /^(Subcontractor|Vendor|Contractor Name)$/i.test(lab) ? d.subName : null;
           if (val == null || norm(textOf(cs[c + 1]))) continue;
           var p = (cs[c + 1].match(/<w:p[ >][\s\S]*?<\/w:p>|<w:p\/>/) || [null])[0];
           if (!p) continue;
@@ -304,6 +350,7 @@
       });
       zip.file(names[k], stripHighlight(xml));
     }
+    await fillCustomXml(zip, d);
     return await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   }
 

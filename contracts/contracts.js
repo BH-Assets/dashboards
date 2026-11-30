@@ -17,7 +17,8 @@
     validatedBy: null, validatedDate: null, validationNotes: null,   // not written to commitments: the PC Verified By / Date on the prime contract is the record
     billing: 194473, taxExempt: 640523, ownerPlatform: 640528, subNotice: 640533, subItems: 640530, alternates: 640537,
     verifiedBy: 640531, verifiedDate: 640532, retDuration: 318332, ld: 269476, payTerms: 269489, finalPay: 322642, builderRisk: 320426,
-    ownerAI: 640766 /* PC: Owner Additional Insureds (flows to Attachment F) */, insReq: 274391, pdfType: 194471, poPdfType: 325741, vendorType: 536773, bhSignatory: 300705, subSignatory: 302837, bond: 526946, riderNeeded: 542583 };
+    ownerAI: 640766 /* PC: Owner Additional Insureds (flows to Attachment F) */, insReq: 274391, pdfType: 194471, poPdfType: 325741, vendorType: 536773, bhSignatory: 300705, subSignatory: 302837, bond: 526946, riderNeeded: 542583,
+    gclExp: 542581 /* GC License Expiration Date */, gclExempt: 544918 /* Exempt (Contractor's License) */ };
   var TYPES = {
     LF:  { label: 'Long Form', ep: 'work_order_contracts', series: 400, pdf: 'Standard Subcontract', att: ['B', 'C', 'D', 'F-Subcontract', 'G'], rider: 'Approved Subcontract Riders_Longform' },
     SF:  { label: 'Short Form', ep: 'work_order_contracts', series: 900, pdf: 'Short Form Subcontract', att: ['C', 'F-Subcontract'], rider: 'Approved Subcontract Riders_Shortform' },
@@ -31,7 +32,42 @@
     'F-Purchase Order': 'Attachment F (NEW)/Attachment F - Purchase Order.docx'
   };
   var ATT_NAMES = { 'B': 'Attachment B - Scope of Work.docx', 'C': 'Attachment C - Safety Agreement.docx', 'D': 'Attachment D - OPS.docx',
-    'F-Subcontract': 'Attachment F - Insurance Requirements.docx', 'F-PSA': 'Attachment F - Insurance Requirements.docx', 'F-Purchase Order': 'Attachment F - Insurance Requirements.docx' };
+    'F-Subcontract': 'Attachment F - Insurance Requirements (Subcontract).docx', 'F-PSA': 'Attachment F - Insurance Requirements (PSA).docx',
+    'F-Purchase Order': 'Attachment F - Insurance Requirements (Purchase Order).docx', 'F-Global': 'Attachment F - Insurance Requirements (Global).docx' };
+  /* vendors marked Global on the compliance dashboard get the Global Attachment F (30 Nov 2026). Preferred home is
+     Attachment F (NEW); until it is copied there, the archived copy is used and the log says so. Paths are from the Operations library root. */
+  var F_GLOBAL = ['03 Forms and Templates/Contract Documents/Commitments/Attachment F (NEW)/Attachment F - Global.docx',
+    '05 Archive/Attachment F (OLD)/Attachment F - GLOBAL Insurance Requirements.docx'];
+
+  /* ---------------- compliance dashboard (compliance_data.json, shared file: no Procore call) ---------------- */
+  var COMP_URL = 'https://compliance.baileyharris.com/', COMP = null;
+  var vkey = function (n) { return String(n || '').toLowerCase().replace(/&/g, ' and ').replace(/\b(inc|llc|l\.l\.c|co|corp|corporation|company|ltd|the)\b\.?/g, ' ').replace(/[^a-z0-9]+/g, ''); };
+  async function loadCompliance() {
+    if (COMP) return COMP;
+    COMP = (async function () {
+      var s = await G('/sites/' + SP_HOST + ':/sites/Resources?$select=id');
+      var j = await G('/sites/' + s.id + '/drive/root:/' + encPath('Compliance Dashboard/compliance_data.json') + ':/content');
+      var by = {}; (j.rows || []).forEach(function (r) { var k = vkey(r.vendor); if (k) (by[k] = by[k] || []).push(r); });
+      return { by: by, at: j.generated_at || '' };
+    })().catch(function (e) { COMP = null; console.warn('compliance_data.json: ' + e.message); return { by: {}, failed: e.message }; });
+    return COMP;
+  }
+  /* what the compliance dashboard knows about a vendor: Global flag, GC License expiration, deep link */
+  function compFor(vendorId) {
+    var C = COMP && COMP.then ? null : COMP; if (!C) C = S.comp; if (!C || C.failed) return { unknown: true };
+    var name = vendorName(vendorId), rows = C.by[vkey(name)] || [];
+    if (!rows.length) return { none: true };
+    var job = String(S.project && S.project.project_number || '').trim().toLowerCase();
+    var r = rows.find(function (x) { return String(x.project_number || '').trim().toLowerCase() === job; }) || rows[0];
+    var global = rows.some(function (x) { return /^yes/i.test(x.global_coi || ''); });
+    var gcl = rows.map(function (x) { var a = x.gcl_exp_alabama || '', e = x.gcl_ext_alabama || ''; return a ? (e > a ? e : a) : (x.gcl_exp_billy || ''); }).filter(Boolean).sort().pop() || '';
+    var card = global ? 'v:' + r.vendor_id : 'c:' + r.billy_contract_id;
+    var link = COMP_URL + '?' + (r.project_number ? 'job=' + encodeURIComponent(r.project_number) + '&' : '') + 'card=' + encodeURIComponent(card);
+    return { global: global, gclExp: gcl, link: link, status: r.status || '' };
+  }
+  var NO_PRIMARY = 'No primary contact selected in Directory';
+  /* GC License fields: Short Form, or any subcontract under $100,000, is exempt; otherwise the expiration date comes from the compliance dashboard */
+  var gclExempt = function (row) { var tot = row.lines.reduce(function (a, l) { return a + num(l.amount); }, 0); return row.type === 'SF' || (/^(LF|SF)$/.test(row.type) && tot < 100000); };
 
   /* ---------------- small helpers ---------------- */
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -518,6 +554,7 @@
     if (!T.verified) { host.innerHTML = '<div class="cd-msg is-bad">The prime contract is not verified yet. Confirm it on the Prime Contract tab first.</div>'; return; }
     host.innerHTML = '<p class="bh-caption">Loading vendors, cost codes and existing commitments&hellip;</p>';
     await loadRef();
+    S.comp = await loadCompliance();
     if (!S.rows.length) S.rows.push(newRow());
     $('#cm-add').disabled = $('#cm-paste').disabled = $('#cm-bfiles').disabled = $('#cm-create').disabled = false;
     drawRows();
@@ -542,7 +579,7 @@
       return '<div class="cd-row" data-i="' + i + '"><div class="cd-row-h"><span class="num">' + esc(row.number) + '</span><span class="ttl">' + esc(row.title || 'New commitment') + ' · ' + esc(vendorName(row.vendorId)) + ' · ' + money(total) + '</span>' + issueSummary(iss) + state +
         '<button class="bh-btn-outline" data-act="toggle">' + (row.open ? 'Hide details' : 'Details') + '</button><button class="bh-btn-outline" data-act="del">Remove</button></div>' + (!row.open ? '</div>' : '<div class="cd-row-b">' +
         '<label>Type<select data-f="type">' + Object.keys(TYPES).map(function (k) { return '<option value="' + k + '"' + (k === row.type ? ' selected' : '') + '>' + TYPES[k].label + '</option>'; }).join('') + '</select></label>' +
-        '<label class="wide">Vendor<select data-f="vendorId">' + vOpts(row.vendorId) + '</select></label>' +
+        '<label class="wide">Vendor<select data-f="vendorId">' + vOpts(row.vendorId) + '</select>' + compLine(row) + '</label>' +
         (/^PO/.test(row.type) ? '' : '<label>P&amp;P bond required<select data-f="bond"><option' + (row.bond === 'No' ? ' selected' : '') + '>No</option><option' + (row.bond === 'Yes' ? ' selected' : '') + '>Yes</option></select></label>') +
         '<label class="wide">Title<input data-f="title" value="' + esc(row.title) + '"></label>' +
         '<label>Commitment signatory (vendor)<select data-f="signatoryId">' + uOpts(row.signatoryId, row.vendorId) + '</select></label>' +
@@ -577,6 +614,14 @@
     }).join('') + signoffPanel();
   }
   function vendorName(id) { var v = S.ref && S.ref.vendors.find(function (x) { return String(x.id) === String(id); }); return v ? v.name : 'no vendor'; }
+  function compLine(row) {
+    if (!row.vendorId) return '';
+    var c = compFor(row.vendorId);
+    if (c.unknown) return '<span class="cd-comp">Compliance dashboard data did not load</span>';
+    if (c.none) return '<span class="cd-comp is-warn">' + NO_PRIMARY + '</span>';
+    return '<span class="cd-comp"><a href="' + esc(c.link) + '" target="_blank" rel="noopener">Compliance dashboard &#8599;</a>' + (c.status ? ' · ' + esc(c.status) : '') + (c.global ? ' · Global' : '') +
+      (row.type === 'LF' ? ' · GC License ' + (gclExempt(row) ? 'exempt (under $100K)' : c.gclExp ? 'exp ' + esc(c.gclExp) : 'no date') : row.type === 'SF' ? ' · GC License exempt (Short Form)' : '') + '</span>';
+  }
   function issueSummary(iss) {
     var nb = iss.filter(function (x) { return x.bad; }).length, nw = iss.length - nb;
     return nb ? '<span class="cd-sum bad">' + nb + ' to fix</span>' : nw ? '<span class="cd-sum warn">' + nw + ' warning' + (nw > 1 ? 's' : '') + '</span>' : '';
@@ -737,6 +782,15 @@
       if (/sales\s*tax/i.test(exl) && !T.taxExempt) bad('Exclusions list sales tax, but this job is not tax exempt: the price must include sales tax on materials.');
       if (/retainage|retention/i.test(exl)) warn('Exclusions mention retainage; retainage terms come from the prime contract (' + T.retPct + '% ' + T.retDuration + ').');
       if (/tax[- ]exempt|tax exemption/i.test(linesOf(row.inclusions).join(' ')) && !T.taxExempt) bad('Inclusions mention a tax exemption, but this job is not tax exempt.');
+    }
+    if (row.vendorId) {
+      var cmp = compFor(row.vendorId);
+      if (cmp.none) warn(NO_PRIMARY + ': this vendor is not on the compliance dashboard, so there is no compliance link' + (row.type === 'LF' && !gclExempt(row) ? ' and no GC License expiration date to fill' : '') + '.');
+      else if (cmp.unknown) warn('The compliance dashboard data did not load; GC License date, Global Attachment F and the compliance link are not checked.');
+      else if (row.type === 'LF' && !gclExempt(row)) {
+        if (!cmp.gclExp) warn('No GC License expiration date on the compliance dashboard for this vendor; enter it in Procore.');
+        else if (cmp.gclExp < new Date().toISOString().slice(0, 10)) warn('GC License expired ' + cmp.gclExp + ' (per the compliance dashboard).');
+      }
     }
     if (row.rider && row.rider.matches && row.rider.matches.length > 1 && !row.riderPick) bad('Several approved riders match this vendor; pick one.');
     if (!row.number) bad('No free commitment number left in the ' + TYPES[row.type].series + ' series.');
@@ -921,8 +975,21 @@
       if (TY.pdf && lovId(CF.pdfType, TY.pdf)) cfs['custom_field_' + CF.pdfType] = lovId(CF.pdfType, TY.pdf);
       cfs['custom_field_' + CF.billing] = T.billing;
       if (lovId(CF.bond, row.bond)) cfs['custom_field_' + CF.bond] = lovId(CF.bond, row.bond);
+      if (/^(LF|SF)$/.test(row.type)) {   // GC License: exempt for Short Form or under $100K, else the expiration date from the compliance dashboard
+        var cpx = compFor(row.vendorId);
+        if (gclExempt(row)) cfs['custom_field_' + CF.gclExempt] = true;
+        if (row.type === 'LF' && cpx.gclExp) cfs['custom_field_' + CF.gclExp] = cpx.gclExp + 'T18:00:00Z';
+      }
       var durLabel = row.type === 'PSA' ? 'N/A' : T.retDuration;
       if (lovId(CF.retDuration, durLabel)) cfs['custom_field_' + CF.retDuration] = lovId(CF.retDuration, durLabel);
+    }
+    // "Compliance Dashboard" (rich text, added 30 Nov 2026): found by its label, so no ID to hard-code. Link to the vendor's card,
+    // or the no-primary-contact note. Rides in the same post-create update; the read-back below reports it if the form does not keep it.
+    var cdField = Object.keys(S.defs || {}).find(function (k) { var x = S.defs[k]; return x && /^compliance dashboard$/i.test(String(x.label || '').trim()); });
+    if (cdField) {
+      var cdc = compFor(row.vendorId);
+      if (cdc.link) cfs['custom_field_' + cdField] = '<p><a href="' + esc(cdc.link) + '">View compliance status - ' + esc(vendorName(row.vendorId)) + '</a></p>';
+      else if (cdc.none) cfs['custom_field_' + cdField] = '<p>' + NO_PRIMARY + ' (vendor is not on the compliance dashboard).</p>';
     }
     var need = [[CF.riderNeeded, 'Rider Needed?']];
     if (isPO) { need.push([CF.poPdfType, 'Purchase Order PDF Type']); need.push([CF.vendorType, 'Vendor Type']); }
@@ -1009,14 +1076,23 @@
           var g = 'Attachment G - Subs Pay App - ' + (T.retPct || 5) + (/50/.test(T.retDuration) ? ' thru 50' : '') + '.xlsx';
           out.push({ name: 'Attachment G - Subcontractors Application for Payment.xlsx', type: XLSX, bytes: await BHDocs.fillXlsx(await opsFile(TEMPLATE_DIR + '/' + g), d) });
         } else if (a === 'B' && row.bMode === 'own') {
-          out.push({ name: 'Attachment B - Scope of Work (' + (d.subName || row.number) + ')' + (/\.pdf$/i.test(row.ownB.name) ? '.pdf' : '.docx'), type: row.ownB.type, bytes: row.ownB.bytes });
+          var ownPdf = /\.pdf$/i.test(row.ownB.name), ownBytes = row.ownB.bytes;
+          if (!ownPdf) { try { ownBytes = await BHDocs.fillDocx(row.ownB.bytes, d); } catch (e) { ownBytes = row.ownB.bytes; } }   // fills any project/sub placeholders left in your file; nothing else changes
+          out.push({ name: 'Attachment B - Scope of Work (' + (d.subName || row.number) + ')' + (ownPdf ? '.pdf' : '.docx'), type: row.ownB.type, bytes: ownBytes });
           log(row.number + ': Attachment B — your file ' + row.ownB.name + ' attached as uploaded.');
         } else if (a === 'B') {
           var b = await BHDocs.buildAttachmentB(await opsFile(TEMPLATE_DIR + '/' + ATT_FILES.B), d);
           out.push({ name: 'Attachment B - Scope of Work (' + (d.subName || row.number) + ').docx', type: DOCX, bytes: b.bytes });
           log(row.number + ': Attachment B — ' + b.log.join('; '));
+        } else if (/^F-/.test(a) && compFor(row.vendorId).global) {
+          var gb = null, gp = '';
+          for (var gi = 0; gi < F_GLOBAL.length && !gb; gi++) { try { gb = await opsFile(F_GLOBAL[gi]); gp = F_GLOBAL[gi]; } catch (e) { } }
+          if (!gb) throw new Error('vendor is Global on the compliance dashboard but no Global Attachment F template was found');
+          out.push({ name: ATT_NAMES['F-Global'], type: DOCX, bytes: await BHDocs.fillDocx(gb, d) });
+          log(row.number + ': Attachment F — Global (vendor is Global on the compliance dashboard)' + (gi > 1 ? '; used the ARCHIVED copy in 05 Archive/Attachment F (OLD) — copy it into Attachment F (NEW) as "Attachment F - Global.docx"' : '') + '.');
         } else {
           out.push({ name: ATT_NAMES[a], type: DOCX, bytes: await BHDocs.fillDocx(await opsFile(TEMPLATE_DIR + '/' + ATT_FILES[a]), d) });
+          if (/^F-/.test(a)) log(row.number + ': Attachment F — ' + a.slice(2) + ' template.');
         }
       } catch (e) { log(row.number + ': could not build attachment ' + a + ' — ' + e.message); }
     }
