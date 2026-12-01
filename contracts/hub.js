@@ -629,6 +629,8 @@
     var C = K.ce || {}, P = K.pc || {}, mny = function (v) { return v < 0 ? '−' + money(-v) : money(v); };
     var plain = function (v) { return v == null ? (forEmail ? '—' : '<span class="mut">—</span>') : money(v); };   // shown, not compared
     var prevNote = K.deskPrev ? 'Previous approved pay app #' + K.deskPrev.pr + ': ' + money(K.deskPrev.v) : (K.ce ? 'CE approved applications' + (C.lastPr ? ' through ' + C.lastPr : '') : 'No earlier approved application on file');
+    /* BH's own lines 8 and 10 (1 Dec 2026): work to date (capped at the contract) less retainage at the Procore rule, less what CE shows BH paid */
+    var BH = null; if (K.ce && P.ret != null && ctd != null) { var capd = P.adj != null ? Math.min(ctd, P.adj) : ctd; BH = { earned: r2(capd - P.ret) }; BH.due = r2(BH.earned - C.prev); }
     var rows = [
       ['1. Original contract', nn(f.OriginalContract), C.orig, P.orig],
       ['2. Approved change orders', nn(f.ChangeOrders), C.cos, P.cos],
@@ -637,9 +639,9 @@
       ['5. Value of stored materials', stored, null, null, ''],
       ['6. Total completed work and stored materials to date', ctd, K.ce ? { plain: C.ctd } : null, null, K.ce && ctd != null ? 'CE has ' + money(C.ctd) + ' billed through ' + (C.lastPr || 'its last invoice') + '; this pay app adds ' + money(r2(ctd - C.ctd)) : ''],
       ['7. Less retainage', ret, K.ce ? { plain: C.ret } : null, P.ret, (P.rule ? 'Procore: ' + P.rule + ' on line 6' : '') + (K.ce ? (P.rule ? '. ' : '') + 'CE column: held through ' + (C.lastPr || 'last invoice') : '')],
-      ['8. Total completed and stored, less retainage', earned, null, null],
+      ['8. Total completed and stored, less retainage', earned, BH ? BH.earned : null, null, BH ? 'CE column: BH\'s figure, line 6 less retainage at the subcontract rate' : ''],
       ['9. Less previous approved applications for payment', prev, K.ce ? C.prev : null, K.deskPrev ? K.deskPrev.v : null, prevNote + (K.deskPrev ? ' (Procore column)' : '')],
-      ['10. Balance due this payment estimate', nn(f.BalanceDue), null, null, earned != null && prev != null && dif(r2(earned - prev), nn(f.BalanceDue)) ? 'Lines 8 − 9 = ' + money(r2(earned - prev)) : '']
+      ['10. Balance due this payment estimate', nn(f.BalanceDue), BH ? BH.due : null, null, BH ? 'CE column: BH\'s figure, line 8 less what BH has paid to date' + (earned != null && prev != null && dif(r2(earned - prev), nn(f.BalanceDue)) ? '. Pay app lines 8 − 9 = ' + money(r2(earned - prev)) : '') : (earned != null && prev != null && dif(r2(earned - prev), nn(f.BalanceDue)) ? 'Lines 8 − 9 = ' + money(r2(earned - prev)) : '')]
     ];
     if (K.disc) { rows.push(['Less 2% discount', -K.disc, null, null, K.discFrom]); rows.push(['Net payment after discount', K.net, null, null, '']); }
     var tdS = forEmail ? ' style="padding:4px 10px;border-bottom:1px solid #e8e6e7;text-align:right"' : ' class="num"', thS = forEmail ? ' style="padding:4px 10px;text-align:right;color:#484b4d"' : ' class="num"';
@@ -801,19 +803,40 @@
     /* retainage */
     if (P && P.ret != null && dif(c.retainage, P.ret)) {
       var held = C ? C.ret : null;
-      add('bad', 'Retainage: pay app holds ' + money(c.retainage) + (R.retText ? ' (' + R.retText + ')' : '') + '; Procore says ' + P.rule + ' = ' + money(P.ret) + '.' + (held != null && c.retainage < held - 1 ? ' CE holds ' + money(held) + ' to date, so this releases ' + money(r2(held - c.retainage)) + ' of retainage — needs approval before it is paid.' : ''));
+      add('bad', 'Retainage: pay app holds ' + money(c.retainage) + (R.retText ? ' (' + R.retText + ')' : '') + '; Procore says ' + P.rule + ' = ' + money(P.ret) + '.' + (c.retainage < P.ret - 1 ? ' BH does not release retainage on pay apps: accounting releases it at the end of the job, after the owner pays the retainage held, and no retainage pay app is needed. The pay app needs to hold ' + money(P.ret) + ', like any other pay app.' : '') + (held != null && c.retainage < held - 1 ? ' (CE holds ' + money(held) + ' to date.)' : ''));
+    }
+    /* retainage CE actually held on each earlier pay request, against Procore's rate (throughout only: a thru-50% cap needs the running total) */
+    var early = 0;
+    if (ce && pc && P && P.rule && /throughout/i.test(P.rule)) {
+      var rate = Number(pc.retainage_percent) / 100, byPr = {};
+      (ce.invoices || []).filter(function (x) { return !x.date || String(x.date).slice(0, 10) <= per; }).forEach(function (x) { var k = String(x.number || '').trim(); byPr[k] = byPr[k] || { t: 0, r: 0 }; byPr[k].t += Number(x.total) || 0; byPr[k].r += Number(x.retention) || 0; });
+      Object.keys(byPr).forEach(function (k) { var want = r2(byPr[k].t * rate), short = r2(want - byPr[k].r); if (short > 1) { early = r2(early + short); add('bad', k + ': CE held ' + money(r2(byPr[k].r)) + ' retainage on ' + money(r2(byPr[k].t)) + '; ' + P.rule + ' = ' + money(want) + '. ' + money(short) + ' of retainage was paid early; it is held back on this pay app.'); } });
     }
     /* previous */
-    if (C && dif(c.previous, C.prev)) add('bad', 'Previous approved applications: pay app ' + money(c.previous) + ', CE ' + money(C.prev) + ' through ' + (C.lastPr || 'its last invoice') + ' (' + (c.previous < C.prev ? 'short ' : 'over ') + money(Math.abs(r2(c.previous - C.prev))) + ').');
+    if (C && dif(c.previous, C.prev)) { var gap = r2(C.prev - c.previous);
+      var expl = early && gap > 0 && Math.abs(gap - early) <= 1;
+      add('bad', 'Previous approved applications: pay app ' + money(c.previous) + ', CE ' + money(C.prev) + ' (what BH has paid through ' + (C.lastPr || 'its last invoice') + '); ' + (gap > 0 ? 'short ' : 'over ') + money(Math.abs(gap)) + '.' + (expl ? ' That is the retainage paid early above: the pay app should show what BH actually paid (' + money(C.prev) + ') and hold full retainage, which takes the ' + money(early) + ' back on this pay app.' : '')); }
     if (C && c.completedToDate != null && R.sovSum && dif(R.sovSum.previous, C.ctd)) add('warn', 'Schedule of values "from previous application" totals ' + money(R.sovSum.previous) + '; CE has ' + money(C.ctd) + ' billed.');
     /* what BH would pay, by its own figures */
     if (c.completedToDate != null && C) {
       var ctd = ref != null ? Math.min(c.completedToDate, ref) : c.completedToDate, ret = P && P.ret != null ? (c.completedToDate > ref ? r2(P.ret * ref / c.completedToDate) : P.ret) : c.retainage;
-      var due = r2(ctd - ret - C.prev), released = r2(ctd - C.prev), final = ref != null && c.completedToDate >= ref - 1;
-      var tail = ' The pay app asks ' + money(c.balanceDue) + '.' + (K.disc ? ' Less 2% discount.' : '');
-      if (final && ret > 0 && c.retainage < ret - 1) add('info', 'Balance due by BH\'s figures (contract ' + money(ref) + ', CE previous ' + money(C.prev) + '): ' + money(due) + ' if retainage stays held (' + (P && P.rule ? P.rule : 'per the subcontract') + '), or ' + money(released) + ' if you release retainage on this final.' + tail);
-      else if (dif(due, c.balanceDue)) add('info', 'Balance due by BH\'s figures (contract ' + money(ref) + ', ' + (P && P.rule ? 'retainage ' + P.rule : 'pay app retainage') + ', CE previous ' + money(C.prev) + '): ' + money(due) + '.' + tail);
+      /* BH rules (1 Dec 2026, accounting): every pay app holds retainage at the subcontract rate on everything billed to date, and
+         previous payments are what BH actually paid. Retainage paid early on an earlier pay app is held back on this one, so CE
+         shows the full retainage held. Retainage is never released on a pay app: the full amount held goes out as one final payment
+         after the owner pays, no pay app needed - the amount on the final waiver. */
+      var due = r2(ctd - ret - C.prev);
+      if (dif(due, c.balanceDue)) add('info', 'Balance due by BH\'s figures: ' + money(due) + ' (completed ' + money(ctd) + ', less retainage ' + (P && P.rule ? P.rule + ' ' : '') + money(ret) + ', less BH paid to date ' + money(C.prev) + ')' + (early ? ', which holds back the ' + money(early) + ' paid early' : '') + '. The pay app asks ' + money(c.balanceDue) + '.' + (K.disc ? ' Less 2% discount.' : ''));
     }
+    /* last pay app (bills 100% of the Procore contract): the final retainage the waiver should list, and whether CE held it right */
+    R._final = null;
+    if (pc && P && P.adj != null && c.completedToDate != null && c.completedToDate >= P.adj - 1 && /throughout/i.test(P.rule || '')) {
+      var rt = Number(pc.retainage_percent) / 100, full = r2(P.adj * rt), prior = C ? r2((C.ctd || 0) * rt) : null, held = C ? r2(C.ret || 0) : null;
+      R._final = { rate: pc.retainage_percent, contract: P.adj, full: full, priorBilled: C ? C.ctd : null, priorShould: prior, priorHeld: held, short: held != null ? r2(prior - held) : null, thisHold: held != null ? r2(full - held) : null, waiver: R.finalWaiver, waiverAmt: R.waiverAmount };
+      add(R.finalWaiver && (R.waiverAmount == null || dif(R.waiverAmount, full)) ? 'warn' : 'info', 'This pay app bills 100% of the contract. Final retainage is ' + money(full) + ' (' + pc.retainage_percent + '% of the ' + money(P.adj) + ' contract), paid at closeout; it does not change this pay app.' +
+        (R.finalWaiver ? (R.waiverAmount == null ? ' A conditional final lien waiver is attached but lists no amount: it should say ' + money(full) + '.' : dif(R.waiverAmount, full) ? ' The waiver attached says ' + money(R.waiverAmount) + '; it should say ' + money(full) + '.' : ' The waiver attached matches.') : ' No final lien waiver yet: you can ask the sub for a conditional final waiver for ' + money(full) + ' now or later.') +
+        (held != null && Math.abs(prior - held) > 1 ? ' CE held ' + money(held) + ' through ' + (C.lastPr || 'its last invoice') + '; ' + pc.retainage_percent + '% of the ' + money(C.ctd) + ' billed is ' + money(prior) + ', so this pay app holds ' + money(r2(full - held)) + ' to bring CE to ' + money(full) + '.' : ''));
+    }
+    if (R.finalWaiver && !R._final) add('info', 'A conditional final lien waiver is attached. It takes effect on final payment, which for BH is the retainage release accounting makes at the end of the job (no pay app needed), so keep it on file for closeout. No progress waiver is needed unless this job\'s owner requires one.');
     R.checks.filter(function (x) { return !x.ok; }).forEach(function (x) { add('bad', 'Pay app math: ' + x.t); });
     if (!out.some(function (x) { return x.k === 'bad'; })) add('ok', 'No discrepancies against CE or Procore.');
     return out;
@@ -860,6 +883,14 @@
         tile('3 · Adjusted contract', c.adjusted, [['CE', C.adj], ['Procore', P.adj]]) + tile('9 · Previous approved applications', c.previous, [['CE', C.prev]], C.lastPr ? 'certified through ' + C.lastPr : '') + '</div>' + coLines +
       '<h3 class="pp-sec">2 · Schedule of values <span>· read from the PDF</span></h3>' + sov +
       '<h3 class="pp-sec">3 · Attachment G <span>· pay app, CE and Procore</span></h3>' + compareTable(row, K, false) +
+      (R._final ? (function (F) { var fr = function (l, v, n, off) { return '<tr' + (off ? ' class="off"' : '') + '><td>' + esc(l) + (n ? '<div class="mut small">' + esc(n) + '</div>' : '') + '</td><td class="num">' + (v == null ? '—' : money(v)) + '</td></tr>'; };
+        return '<h3 class="pp-sec">4 · Final retainage <span>· last pay app: what the final lien waiver should list</span></h3><table class="pp-sov pp-final"><tbody>' +
+          fr('Procore contract', F.contract) + fr('Retainage at ' + F.rate + '% (Procore)', F.full, 'What CE should hold after this pay app, and the final waiver amount') +
+          (F.priorHeld != null ? fr('CE held through the last pay app', F.priorHeld, Math.abs(F.short) <= 1 ? 'Matches Procore: ' + F.rate + '% of ' + money(F.priorBilled) + ' billed' : '') +
+            (Math.abs(F.short) > 1 ? fr('Should have been held (' + F.rate + '% of ' + money(F.priorBilled) + ' billed)', F.priorShould, F.short > 1 ? 'Short ' + money(F.short) + ': retainage paid early' : 'Over ' + money(-F.short) + ': more retainage held than the rate', true) + fr('This pay app holds', F.thisHold, 'Brings CE to ' + money(F.full)) : '') : '') +
+          '<tr class="tot"><td>Final lien waiver amount</td><td class="num">' + money(F.full) + '</td></tr>' +
+          fr('Waiver attached', F.waiver ? F.waiverAmt : null, F.waiver ? (F.waiverAmt == null ? 'Final waiver attached, no amount filled in' : (Math.abs(F.waiverAmt - F.full) > 1 ? 'Does not match' : 'Matches')) : 'None yet: the PM can ask for one now or later', !F.waiver || F.waiverAmt == null || Math.abs(F.waiverAmt - F.full) > 1) +
+          '</tbody></table>'; })(R._final) : '') +
       '<details class="hub-chk-more"><summary>Pay app arithmetic (' + R.checks.filter(function (x) { return x.ok; }).length + ' of ' + R.checks.length + ' pass)</summary><ul class="hub-findings">' + R.checks.map(function (x) { return '<li class="' + (x.ok ? 'ok' : 'bad') + '"><span aria-hidden="true">' + (x.ok ? '✓' : '✗') + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></details>' +
       '<p class="pp-foot">Read from the PDF in your browser: nothing is saved or sent. CE as of ' + esc(String(A.ceAsOf || '?').slice(0, 10)) + '; Procore from the commitments pull ' + esc(String(A.cmAsOf || '?').slice(0, 16).replace('T', ' ')) + '. If a figure looks wrong, check it against the PDF.</p>' +
       '</div></div></div>';

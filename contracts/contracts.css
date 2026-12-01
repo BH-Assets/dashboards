@@ -269,3 +269,4 @@ body.hub-page{background:#f7f5f1;margin:0}
 .pp-note{font-size:13px;color:#484b4d;margin:8px 0 0}.pp-note.off{color:#b42318;font-weight:600}
 .pp-foot{font-size:12px;color:#6b6768;margin:18px 0 0}
 @media (max-width:760px){.pp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-sov{font-size:12px}}
+.pp-final{max-width:640px}.pp-final td:first-child{width:70%}

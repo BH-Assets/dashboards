@@ -57,6 +57,11 @@
     R.periodEnding = (function () { var m = joined.match(/PERIOD\s+ENDING\s*:?\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i); if (!m) return ''; var y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + String(m[1]).padStart(2, '0') + '-' + String(m[2]).padStart(2, '0'); })();
     R.from = grab(/FROM\s*:\s*(.+?)(?:\s{2,}|\s+BH\s+Project|\s+Subcontract|$)/im);
     R.projectName = grab(/PROJECT\s*:\s*(.+?)(?:\s{2,}|\s+Cost\s+Code|\s+BH\s+Project|$)/im);
+    R.finalWaiver = /FINAL\s+WAIVER|WAIVER\s+AND\s+RELEASE\s+OF\s+LIEN\s+UPON\s+FINAL|UNCONDITIONAL\s+FINAL|CONDITIONAL\s+FINAL/i.test(joined);
+    /* the amount written on a final waiver, if any ("final payment of $X", "sum of $X", "amount of $X") */
+    R.waiverAmount = null;
+    if (R.finalWaiver) { var wi = joined.search(/FINAL\s+WAIVER|WAIVER\s+AND\s+RELEASE|RELEASE\s+OF\s+LIEN/i), wt = wi >= 0 ? joined.slice(wi, wi + 2500) : '';
+      var wm = wt.match(/(?:final\s+payment|sum|amount|payment)\s+of\s+\$?\s*_*\s*([\d,]+\.\d{2})/i); if (wm) R.waiverAmount = num(wm[1]); }
     var stop = all.findIndex(function (t) { return /SCHEDULE\s+OF\s+(CONTRACT\s+)?VALUES/i.test(t) && !/see\s+attached/i.test(t); });
     var cover = stop > 0 ? all.slice(0, stop) : all;
     cover.forEach(function (t, i) {
