@@ -234,3 +234,38 @@ body.hub-page{background:#f7f5f1;margin:0}
 .cd-comp{font-size:12px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--bh-slate,#484b4d)}
 .cd-comp a{color:var(--bh-navy,#002f5f)}
 .cd-comp.is-warn{color:#9a5b00;font-weight:600}
+
+/* upload pay app for sub (1 Dec 2026) */
+.hub-check{border-color:#c9c6c8}
+.hub-findings{list-style:none;margin:0 0 14px;padding:0}
+.hub-findings li{padding:6px 0 6px 26px;position:relative;border-bottom:1px solid #f0eeef;font-size:14px}
+.hub-findings li span{position:absolute;left:4px;top:6px;font-weight:700;width:16px;text-align:center}
+.hub-findings li.bad span{color:#b42318}.hub-findings li.warn span{color:#9a5b00}.hub-findings li.ok span{color:#1d7a46}.hub-findings li.info span{color:#002f5f}
+.hub-chk-more{margin-top:12px}.hub-chk-more summary{cursor:pointer;font-weight:600;font-size:13px;padding:4px 0}
+/* pay app check window: same look as the sub portal */
+.pp-overlay{position:fixed;inset:0;z-index:1000;background:rgba(33,30,30,.55);overflow:auto;padding:24px 12px}
+.pp-overlay[hidden]{display:none}
+.pp-win{max-width:1120px;margin:0 auto;background:#f3eee5;box-shadow:0 8px 40px rgba(0,0,0,.3)}
+.pp-bar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;background:#211e1e;color:#fff;padding:16px 24px;position:sticky;top:-24px;z-index:2}
+.pp-brand{font-weight:700;letter-spacing:.06em;font-size:14px;display:flex;align-items:center;gap:10px}
+.pp-sq{display:inline-block;width:14px;height:14px;background:#e31b23}
+.pp-sub{font-size:13px;color:#d9d5d6;margin-top:4px}
+.pp-acts{display:flex;gap:8px}.pp-btn{background:transparent;color:#fff;border:1px solid #6b6768;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}.pp-btn:hover{border-color:#fff}
+.pp-body{padding:20px}.pp-card{background:#fff;padding:24px}
+.pp-kick{color:#8b1a1a;font-weight:700;font-size:12px;letter-spacing:.06em}
+.pp-h{font-size:24px;margin:4px 0 2px}.pp-meta{font-size:13px;color:#484b4d}
+.pp-badge{display:inline-block;background:#efe9df;font-size:11px;font-weight:700;letter-spacing:.05em;padding:2px 8px;margin-left:6px}.pp-badge.bad{background:#fde8e7;color:#b42318}
+.pp-alert{margin:16px 0;padding:12px 16px;border:1px solid #e9c3c0;background:#fdf3f2}.pp-alert.ok{border-color:#bfe0cb;background:#f1faf4}
+.pp-alert .hub-findings{margin:6px 0 0}.pp-alert .hub-findings li{border-bottom:0;padding:3px 0 3px 26px}
+.pp-sec{font-size:15px;margin:22px 0 10px}.pp-sec span{font-weight:400;color:#6b6768;font-size:13px}
+.pp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pp-tile{background:#efe9df;padding:10px 12px}.pp-tile.off{background:#fbe3e1}
+.pp-lab{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#484b4d}.pp-val{font-size:18px;font-weight:700;margin:2px 0}
+.pp-ref{font-size:12px;color:#484b4d}.pp-ref.off{color:#b42318;font-weight:600}
+.pp-co{font-size:13px;color:#484b4d;margin-top:8px}.pp-co.off{color:#b42318;font-weight:600}
+.pp-sov{width:100%;border-collapse:collapse;font-size:13px}.pp-sov th{font-size:11px;font-weight:700;text-align:left;border-bottom:2px solid #211e1e;padding:6px}
+.pp-sov td{padding:6px;border-bottom:1px solid #e8e6e7;vertical-align:top}.pp-sov .num{text-align:right;white-space:nowrap}
+.pp-sov tr.off td{background:#fdf3f2}.pp-sov tr.tot td{font-weight:700;border-top:2px solid #211e1e;border-bottom:0}
+.pp-note{font-size:13px;color:#484b4d;margin:8px 0 0}.pp-note.off{color:#b42318;font-weight:600}
+.pp-foot{font-size:12px;color:#6b6768;margin:18px 0 0}
+@media (max-width:760px){.pp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-sov{font-size:12px}}

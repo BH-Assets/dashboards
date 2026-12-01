@@ -753,11 +753,119 @@
     if (t.dataset && t.dataset.emview) { H.emText = t.dataset.emview === 'text'; renderPreview(); return; }
     if (t.id === 'em-save-tpl') saveTpl(false); else if (t.id === 'em-reset') { if (confirm('Put the default wording back in the company template?')) saveTpl(true); }
     else if (t.id === 'em-save-job') saveJob(); else if (t.id === 'em-test') sendTest(); else if (t.id === 'pay-refresh') loadPay(true);
+    else if (t.id === 'pay-upload') { var fi = $('#pay-file'); if (fi) { fi.value = ''; fi.click(); } }
+    else if (t.hasAttribute && t.hasAttribute('data-closechk')) { H.check = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } }
+    else if (t.hasAttribute && t.hasAttribute('data-copychk')) { var ck2 = $('#pay-check'); if (ck2 && ck2._summary && navigator.clipboard) navigator.clipboard.writeText(ck2._summary).then(function () { t.textContent = 'Copied'; setTimeout(function () { t.textContent = 'Copy findings'; }, 1500); }); }
   });
-  document.addEventListener('keydown', function (e) { if (e.target.closest && e.target.closest('a.hub-pclink')) return; var br = e.target.closest && e.target.closest('.hub-buyrow'); if (br && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleBuy(br.dataset.key); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && H.check) { H.check = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } return; } if (e.target.closest && e.target.closest('a.hub-pclink')) return; var br = e.target.closest && e.target.closest('.hub-buyrow'); if (br && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleBuy(br.dataset.key); } });
   document.addEventListener('input', function (e) { if (/^em-(subject|body|note)$/.test(e.target.id)) { H.lastFocus = e.target.id === 'em-note' ? H.lastFocus : e.target; renderPreview(); } });
   document.addEventListener('focusin', function (e) { if (e.target.id === 'em-subject' || e.target.id === 'em-body') H.lastFocus = e.target; });
-  document.addEventListener('change', function (e) { if (e.target.id === 'pay-notify') saveNotify(e.target.checked); if (e.target.id === 'pay-period') { H.period = e.target.value; H.sel = null; renderPay(); } if (e.target.id === 'em-as') renderPreview(); });
+  document.addEventListener('change', function (e) { if (e.target.id === 'pay-file' && e.target.files && e.target.files[0]) { checkPdf(e.target.files[0]); return; } if (e.target.id === 'pay-notify') saveNotify(e.target.checked); if (e.target.id === 'pay-period') { H.period = e.target.value; H.sel = null; renderPay(); } if (e.target.id === 'em-as') renderPreview(); });
+
+
+  /* ---------------- upload pay app for sub (1 Dec 2026) ----------------
+     A PM drops in a pay app the sub emailed (an Attachment G PDF). It is read in the browser and compared with CE
+     (ap_ce_invoices.json) and Procore (ap_commitments.json): shared files only, no Procore call. Nothing is saved or sent. */
+  async function checkPdf(file) {
+    var el = $('#pay-check'); if (!el) return;
+    el.hidden = false; el.innerHTML = '<div class="pp-win"><div class="pp-bar"><div class="pp-brand"><span class="pp-sq"></span>BAILEY-HARRIS CONSTRUCTION</div><div class="pp-acts"><button class="pp-btn" data-closechk>Close ✕</button></div></div><div class="pp-body"><div class="pp-card"><p>Reading ' + esc(file.name) + '…</p></div></div></div>';
+    try {
+      if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error('That is not a PDF. Upload the pay app as a PDF.');
+      if (!window.pdfjsLib || !window.BHPayRead) throw new Error('The PDF reader did not load. Reload the page and try again.');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/contracts/pdf.worker.min.js';
+      var R = BHPayRead.parse(await BHPayRead.lines(pdfjsLib, new Uint8Array(await file.arrayBuffer())));
+      if (!R.text) throw new Error(R.notes[0]);
+      await apData();
+      H.check = { file: file.name, R: R }; renderCheck();
+    } catch (e) { var pb = el.querySelector('.pp-card'); if (pb) pb.innerHTML = '<div class="cd-msg is-bad">' + esc(e.message) + '</div>'; }
+  }
+  function checkFindings(R, K, num, row) {
+    var A = H.apd, pc = A.cm[num] || null, ce = A.ce[num] || null, C = K.ce, P = K.pc, c = R.cover, out = [], per = row.f.PeriodEnding;
+    var dif = function (a, b) { return a != null && b != null && Math.abs(a - b) > 1; }, d = function (s) { return s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US') : ''; };
+    var add = function (k, t) { out.push({ k: k, t: t }); };
+    if (!pc && !ce) { add('bad', 'Subcontract ' + (num || '(not found on the pay app)') + ' is not in CE or Procore. Check the number on the pay app.'); return out; }
+    if (!ce) add('warn', num + ' is not in CE yet.'); if (!pc) add('warn', num + ' is not in Procore.');
+    /* change orders, one by one, as of the period end */
+    var pcos = ((pc && pc.change_orders) || []).map(function (x) { return { no: x.number, t: x.title || '', amt: Number(x.amount) || 0, ok: /approved/i.test(x.state || x.status || '') && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per), st: x.state || x.status || '', on: x.approved_date }; });
+    var ccos = ((ce && ce.change_orders) || []).map(function (x) { return { no: x.rfc, t: x.description || '', amt: Number(x.amount) || 0, ok: (!x.status || /approv/i.test(x.status)) && (!x.date_approved || String(x.date_approved).slice(0, 10) <= per), st: x.status || '', on: x.date_approved }; });
+    pcos.forEach(function (p) {
+      var m = ccos.find(function (x) { return Math.abs(x.amt - p.amt) <= 1; });
+      if (p.ok && m && !m.ok) add('bad', 'CO ' + p.no + ' (' + p.t + ', ' + money(p.amt) + ') was approved in Procore on ' + d(p.on) + ' but is ' + (m.st || 'not approved') + ' in CE (RFC ' + m.no + '). The pay app counts it.');
+      else if (p.ok && !m && ce) add('bad', 'CO ' + p.no + ' (' + p.t + ', ' + money(p.amt) + ') is approved in Procore but has no matching RFC in CE.');
+      else if (!p.ok && m && m.ok) add('warn', 'RFC ' + m.no + ' (' + money(m.amt) + ') is approved in CE, but CO ' + p.no + ' is ' + (p.st || 'not approved') + ' in Procore as of ' + d(per) + '.');
+    });
+    var ref = P && P.adj != null ? P.adj : C && C.adj;
+    if (dif(c.adjusted, P && P.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + ', Procore ' + money(P.adj) + ' (approved COs by ' + d(per) + ').');
+    if (dif(c.adjusted, C && C.adj)) add(dif(c.adjusted, P && P.adj) ? 'bad' : 'warn', 'Adjusted contract: pay app ' + money(c.adjusted) + ', CE ' + money(C.adj) + (dif(c.adjusted, P && P.adj) ? '.' : ' — CE is behind Procore; enter the approved CO in CE.'));
+    if (c.completedToDate != null && ref != null && c.completedToDate > ref + 1) add('bad', 'Billed to date ' + money(c.completedToDate) + ' is more than the contract (' + money(ref) + ').');
+    /* retainage */
+    if (P && P.ret != null && dif(c.retainage, P.ret)) {
+      var held = C ? C.ret : null;
+      add('bad', 'Retainage: pay app holds ' + money(c.retainage) + (R.retText ? ' (' + R.retText + ')' : '') + '; Procore says ' + P.rule + ' = ' + money(P.ret) + '.' + (held != null && c.retainage < held - 1 ? ' CE holds ' + money(held) + ' to date, so this releases ' + money(r2(held - c.retainage)) + ' of retainage — needs approval before it is paid.' : ''));
+    }
+    /* previous */
+    if (C && dif(c.previous, C.prev)) add('bad', 'Previous approved applications: pay app ' + money(c.previous) + ', CE ' + money(C.prev) + ' through ' + (C.lastPr || 'its last invoice') + ' (' + (c.previous < C.prev ? 'short ' : 'over ') + money(Math.abs(r2(c.previous - C.prev))) + ').');
+    if (C && c.completedToDate != null && R.sovSum && dif(R.sovSum.previous, C.ctd)) add('warn', 'Schedule of values "from previous application" totals ' + money(R.sovSum.previous) + '; CE has ' + money(C.ctd) + ' billed.');
+    /* what BH would pay, by its own figures */
+    if (c.completedToDate != null && C) {
+      var ctd = ref != null ? Math.min(c.completedToDate, ref) : c.completedToDate, ret = P && P.ret != null ? (c.completedToDate > ref ? r2(P.ret * ref / c.completedToDate) : P.ret) : c.retainage;
+      var due = r2(ctd - ret - C.prev);
+      if (dif(due, c.balanceDue)) add('info', 'By BH\'s figures (contract ' + money(ref) + ', ' + (P && P.rule ? 'retainage ' + P.rule : 'pay app retainage') + ', CE previous ' + money(C.prev) + ') the balance due would be ' + money(due) + '; the pay app asks ' + money(c.balanceDue) + '.' + (K.disc ? ' Less 2% discount.' : ''));
+    }
+    R.checks.filter(function (x) { return !x.ok; }).forEach(function (x) { add('bad', 'Pay app math: ' + x.t); });
+    if (!out.some(function (x) { return x.k === 'bad'; })) add('ok', 'No discrepancies against CE or Procore.');
+    return out;
+  }
+  /* the window looks like the sub's portal page: contract tiles, schedule of values, Attachment G - with CE and Procore beside the pay app */
+  function renderCheck() {
+    var el = $('#pay-check'), X = H.check; if (!el || !X) return;
+    var R = X.R, c = R.cover, num = String(R.subcontract || R.project || '').trim().toUpperCase(), A = H.apd || { cm: {}, ce: {} }, pc = A.cm[num], ce = A.ce[num];
+    var row = { id: 'upload', f: { Subcontract: num, PayRequest: R.payRequest, PeriodEnding: R.periodEnding, OriginalContract: c.original, ChangeOrders: c.changeOrders, AdjustedContract: c.adjusted,
+      CompletedToDate: c.completedToDate, RetainageHeld: c.retainage, PreviousPayments: c.previous, BalanceDue: c.balanceDue, SOVLines: R.sov.length ? JSON.stringify(R.sov) : '' } };
+    var K = compare(row), F = checkFindings(R, K, num, row), C = K.ce || {}, P = K.pc || {};
+    var icon = { bad: '✗', warn: '!', info: 'i', ok: '✓' }, dif = function (a, b) { return a != null && b != null && Math.abs(a - b) > 1; };
+    var d = function (s) { return s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US') : ''; };
+    var who = (pc && pc.vendor) || (ce && ce.vendor) || R.from || '', jobNo = (pc && pc.project_number) || (ce && ce.job) || '', jobName = (pc && pc.project) || (ce && ce.job_name) || R.projectName || '';
+    var bad = F.filter(function (x) { return x.k === 'bad'; }).length;
+    var tile = function (lab, v, refs, sub) {
+      var off = refs.some(function (r) { return dif(v, r[1]); });
+      return '<div class="pp-tile' + (off ? ' off' : '') + '"><div class="pp-lab">' + esc(lab) + '</div><div class="pp-val">' + (v == null ? '—' : money(v)) + '</div>' +
+        refs.filter(function (r) { return r[1] != null; }).map(function (r) { return '<div class="pp-ref' + (dif(v, r[1]) ? ' off' : '') + '">' + esc(r[0]) + ' ' + money(r[1]) + (dif(v, r[1]) ? '' : ' ✓') + '</div>'; }).join('') + (sub ? '<div class="pp-ref">' + esc(sub) + '</div>' : '') + '</div>';
+    };
+    var coLines = ((pc && pc.change_orders) || []).map(function (x) {
+      var m = ((ce && ce.change_orders) || []).find(function (y) { return Math.abs((Number(y.amount) || 0) - (Number(x.amount) || 0)) <= 1; });
+      var ceSt = m ? (m.status || '') + (m.date_approved ? ' ' + d(m.date_approved) : '') : 'not in CE';
+      var mismatch = /approved/i.test(x.state || x.status || '') && (!m || !/approv/i.test(m.status || ''));
+      return '<div class="pp-co' + (mismatch ? ' off' : '') + '">CO ' + esc(x.number) + ' ' + esc(String(x.title || '').slice(0, 70)) + ' (' + money(Number(x.amount) || 0) + ') · Procore: ' + esc(x.state || x.status || '') + (x.approved_date ? ' ' + d(x.approved_date) : '') + ' · CE: ' + esc(ceSt) + '</div>';
+    }).join('');
+    var S = R.sovSum || {}, overLine = function (l) { return l.toDate > l.scheduled + 1 || Math.abs(r2(l.previous + l.thisPeriod + l.stored) - l.toDate) > 1; };
+    var sov = R.sov.length ? '<table class="pp-sov"><thead><tr><th>Item no.</th><th>Description of work</th><th class="num">Scheduled value</th><th class="num">Work completed from previous application</th><th class="num">Work completed this period</th><th class="num">Stored materials</th><th class="num">Total completed to date</th><th class="num">%</th></tr></thead><tbody>' +
+      R.sov.map(function (l) { return '<tr' + (overLine(l) ? ' class="off"' : '') + '><td>' + (/^CO\b|CO\s*#/i.test(l.desc) ? '<b>CO</b>' : l.item) + '</td><td>' + esc(l.desc) + '</td><td class="num">' + money(l.scheduled) + '</td><td class="num">' + money(l.previous) + '</td><td class="num">' + (l.thisPeriod ? money(l.thisPeriod) : '<span class="mut">—</span>') + '</td><td class="num">' + (l.stored ? money(l.stored) : '<span class="mut">—</span>') + '</td><td class="num">' + money(l.toDate) + '</td><td class="num">' + (l.pct != null ? Math.round(l.pct) + '%' : '') + '</td></tr>'; }).join('') +
+      '<tr class="tot"><td></td><td>Totals</td><td class="num">' + money(S.scheduled) + '</td><td class="num">' + money(S.previous) + '</td><td class="num">' + money(S.thisPeriod) + '</td><td class="num">' + money(S.stored) + '</td><td class="num">' + money(S.toDate) + '</td><td class="num">' + (S.scheduled ? Math.round(S.toDate / S.scheduled * 100) + '%' : '') + '</td></tr></tbody></table>' +
+      (C.ctd != null ? '<p class="pp-note' + (dif(S.previous, C.ctd) ? ' off' : '') + '">"From previous application" totals ' + money(S.previous) + '; CE has ' + money(C.ctd) + ' billed through ' + esc(C.lastPr || 'its last invoice') + '.</p>' : '')
+      : '<p class="pp-note">No schedule of values lines could be read from this PDF.</p>';
+    el._summary = 'Pay app check - ' + num + ' ' + (who ? who + ' ' : '') + '- Pay App #' + (R.payRequest || '?') + ', period ending ' + d(R.periodEnding) + '\n' + F.map(function (x) { return '- ' + x.t; }).join('\n');
+    el.innerHTML = '<div class="pp-win" role="dialog" aria-modal="true" aria-label="Pay app check">' +
+      '<div class="pp-bar"><div><div class="pp-brand"><span class="pp-sq" aria-hidden="true"></span>BAILEY-HARRIS CONSTRUCTION</div><div class="pp-sub">Uploaded for the sub · ' + esc(who) + ' · period ending <b>' + esc(d(R.periodEnding) || '?') + '</b> · ' + esc(X.file) + '</div></div>' +
+      '<div class="pp-acts"><button class="pp-btn" data-copychk>Copy findings</button><button class="pp-btn" data-closechk aria-label="Close">Close ✕</button></div></div>' +
+      '<div class="pp-body"><div class="pp-card">' +
+      '<div class="pp-kick">ATTACHMENT G · APPLICATION FOR PAYMENT · PAY APP #' + esc(R.payRequest || '?') + '</div>' +
+      '<h2 class="pp-h">' + esc((jobNo ? jobNo + ' ' : '') + jobName) + '</h2>' +
+      '<div class="pp-meta">Subcontract ' + esc(num || '?') + ' · ' + esc(who) + (K.disc ? ' <span class="pp-badge">2% DISCOUNT</span>' : '') + (!pc && !ce ? ' <span class="pp-badge bad">NOT FOUND IN CE OR PROCORE</span>' : '') + '</div>' +
+      '<div class="pp-alert' + (bad ? ' bad' : ' ok') + '"><b>' + (bad ? bad + ' discrepanc' + (bad > 1 ? 'ies' : 'y') + ' to resolve.' : 'No discrepancies against CE or Procore.') + '</b><ul class="hub-findings">' + F.filter(function (x) { return x.k !== 'ok'; }).map(function (x) { return '<li class="' + x.k + '"><span aria-hidden="true">' + icon[x.k] + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></div>' +
+      '<h3 class="pp-sec">1 · Contract <span>· as submitted, with BH\'s records beside it</span></h3>' +
+      '<div class="pp-tiles">' + tile('1 · Original contract', c.original, [['CE', C.orig], ['Procore', P.orig]]) + tile('2 · Approved change orders', c.changeOrders, [['CE', C.cos], ['Procore', P.cos]], 'approved by ' + d(R.periodEnding)) +
+        tile('3 · Adjusted contract', c.adjusted, [['CE', C.adj], ['Procore', P.adj]]) + tile('9 · Previous approved applications', c.previous, [['CE', C.prev]], C.lastPr ? 'certified through ' + C.lastPr : '') + '</div>' + coLines +
+      '<h3 class="pp-sec">2 · Schedule of values <span>· read from the PDF</span></h3>' + sov +
+      '<h3 class="pp-sec">3 · Attachment G <span>· pay app, CE and Procore</span></h3>' + compareTable(row, K, false) +
+      '<details class="hub-chk-more"><summary>Pay app arithmetic (' + R.checks.filter(function (x) { return x.ok; }).length + ' of ' + R.checks.length + ' pass)</summary><ul class="hub-findings">' + R.checks.map(function (x) { return '<li class="' + (x.ok ? 'ok' : 'bad') + '"><span aria-hidden="true">' + (x.ok ? '✓' : '✗') + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></details>' +
+      '<p class="pp-foot">Read from the PDF in your browser: nothing is saved or sent. CE as of ' + esc(String(A.ceAsOf || '?').slice(0, 10)) + '; Procore from the commitments pull ' + esc(String(A.cmAsOf || '?').slice(0, 16).replace('T', ' ')) + '. If a figure looks wrong, check it against the PDF.</p>' +
+      '</div></div></div>';
+    var cl = el.querySelector('[data-closechk]'); if (cl) cl.focus();
+  }
+  /* drop a PDF anywhere on the Pay apps tab */
+  document.addEventListener('dragover', function (e) { if (e.target.closest && e.target.closest('#v-pay') && e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) { e.preventDefault(); } });
+  document.addEventListener('drop', function (e) { var v = e.target.closest && e.target.closest('#v-pay'); if (!v || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) return; e.preventDefault(); checkPdf(e.dataTransfer.files[0]); });
 
   window.BHHub = {
     sovAsk: function (c, to, opts) { return sovAsk(c, to, opts); },
