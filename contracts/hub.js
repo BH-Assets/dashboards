@@ -857,8 +857,13 @@
       if (thr && Number(thr[1]) > hi) add('bad', 'Pay app claims change orders through ' + thr[1] + '; Procore has approved COs only through ' + (hi ? pad(hi) : 'none') + ' as of ' + d(per) + '.');
     }
     var ref = P && P.adj != null ? P.adj : C && C.adj;
-    if (dif(c.adjusted, P && P.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + ', Procore ' + money(P.adj) + ' (approved COs by ' + d(per) + ').' + (unk && !dif(r2(P.adj + unk), c.adjusted) ? ' The difference is the change order(s) above that Procore does not have.' : ''));
+    /* one finding when Procore and CE agree with each other and the pay app differs from both (1 Dec 2026) */
+    var why = unk && P && !dif(r2(P.adj + unk), c.adjusted) ? ' The difference is the change order(s) above that Procore does not have.' : '';
+    if (dif(c.adjusted, P && P.adj) && dif(c.adjusted, C && C.adj) && !dif(P.adj, C.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + '; Procore and CE both have ' + money(P.adj) + ' (approved COs by ' + d(per) + ').' + why);
+    else {
+    if (dif(c.adjusted, P && P.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + ', Procore ' + money(P.adj) + ' (approved COs by ' + d(per) + ').' + why);
     if (dif(c.adjusted, C && C.adj)) add(dif(c.adjusted, P && P.adj) ? 'bad' : 'warn', 'Adjusted contract: pay app ' + money(c.adjusted) + ', CE ' + money(C.adj) + (dif(c.adjusted, P && P.adj) ? '.' : ' — CE is behind Procore; enter the approved CO in CE.'));
+    }
     if (c.completedToDate != null && ref != null && c.completedToDate > ref + 1) add('bad', 'Billed to date ' + money(c.completedToDate) + ' is more than the contract (' + money(ref) + ').');
     /* retainage */
     if (P && P.ret != null && dif(c.retainage, P.ret)) {
