@@ -209,6 +209,7 @@
     S.project = S.projects.find(function (p) { return String(p.id) === id; }) || null;
     try { localStorage.setItem('bh.contracts.job', id); } catch (_) {}
     S.proposals = {}; S.docs = []; S.rows = []; S.ref = null;
+    var lg = $('#cm-log'); if (lg) { lg.textContent = ''; lg.hidden = true; }   // the create log belongs to the job it ran on (1 Dec 2026)
     if (!S.project) return;
     await loadPrime();
     renderRows();
@@ -528,10 +529,20 @@
   /* the cost type's code ("S", "O", "OC", "SVC"); 30 Nov 2026: was its first letter, so "O" matched "OC Owner Cost (Do Not Use)" */
   var typeCode = function (t) { return String((t && (t.code || t.name)) || '').trim().toUpperCase(); };
   var typeByCode = function (code) { code = String(code || '').trim().toUpperCase(); return code ? (S.ref.types || []).find(function (x) { return typeCode(x) === code; }) : null; };
+  /* Commitment numbers (1 Dec 2026). Job numbers like 2501-01: the job number, then the series, nothing between -
+     2501-01100 (PSA), 2501-01300 (PO), 2501-01400 (Long Form), 2501-01900 (Short Form) - then up by one from the highest
+     in that series (2501-01401, 2501-01402 ...). Numbers in any other shape (PO-2501-01-300, 2501-01-300) are ignored.
+     Older job numbers (25AU010, 1234) keep their existing series-first numbering. */
   function nextNumber(typeKey, taken) {
     var pn = String(S.project.project_number || '').trim(), base = TYPES[typeKey].series;
-    var newStyle = /^\d{4}-\d{2}$/.test(pn) || S.ref.numbers.some(function (n) { return pn && n.indexOf(pn) === 0; });
-    var used = S.ref.numbers.concat(taken || []);
+    var used = S.ref.numbers.concat(taken || []).map(function (n) { return String(n || '').trim(); });
+    if (/^\d{4}-\d{2}$/.test(pn)) {
+      var hi = -1;
+      used.forEach(function (n) { if (n.length === pn.length + 3 && n.indexOf(pn) === 0 && /^\d{3}$/.test(n.slice(pn.length))) { var k = Number(n.slice(pn.length)); if (k >= base && k < base + 100 && k > hi) hi = k; } });
+      var next = hi < 0 ? base : hi + 1;
+      return next < base + 100 ? pn + String(next) : '';
+    }
+    var newStyle = S.ref.numbers.some(function (n) { return pn && n.indexOf(pn) === 0; });
     for (var k = base + 1; k < base + 100; k++) {
       var n = newStyle ? pn + String(k) : String(k) + pn;
       if (used.indexOf(n) < 0) return n;
