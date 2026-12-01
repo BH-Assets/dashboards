@@ -22,7 +22,7 @@
   var subjectFor = function (kind, f, vendor) { return kind + ' - ' + [f.JobNumber, vendor || f.Vendor, f.Subcontract].filter(Boolean).join(' - ') + (f.PayRequest ? ' - Pay App #' + f.PayRequest : ''); };
   var D = function () { return window.BHDesk; };
   var $ = function (s, r) { return (r || document).querySelector(s); };
-  var esc = function (s) { return D().esc(s); }, money = function (v) { return D().money(v); };
+  var esc = function (s) { return D().esc(s); }, money = function (v) { return v != null && v !== '' && Number(v) < 0 ? '−' + D().money(-Number(v)) : D().money(v); };   // negatives as −$1.00, not $-1.00
   var r2 = function (v) { return Math.round(Number(v || 0) * 100) / 100; };
   var H = { view: (location.hash.match(/^#(prime|commitments|pay|email)\b/) || [])[1] || 'prime', q: null, rows: null, period: null, sel: null, tpl: null, job: null, lines: {}, open: {}, busy: false };
 
@@ -615,6 +615,18 @@
     return H.apd;
   }
   var nn = function (v) { return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); };
+  /* pay app CO lines Procore doesn't have at all (no CO with that number, none for that amount): their billed-to-date total.
+     BH's figures leave these out of completed to date until the CO is entered (1 Dec 2026). */
+  function unknownCos(sov, pc) {
+    var pcos = (pc && pc.change_orders) || [], t = 0, names = [];
+    (sov || []).forEach(function (l) {
+      var m = String(l.desc || '').match(/\bC\.?\s?O\.?\s*#?\s*0*(\d{1,3})\b|CHANGE\s+ORDER\s*#?\s*0*(\d{1,3})\b/i); if (!m) return;
+      var n = Number(m[1] || m[2]), amt = Number(l.scheduled) || 0;
+      if (pcos.some(function (p) { return Number(p.number) === n || Math.abs((Number(p.amount) || 0) - amt) <= 1; })) return;
+      t = r2(t + (Number(l.toDate) || 0)); names.push(String(l.desc).trim());
+    });
+    return { amt: t, names: names };
+  }
   /* the figures, three ways: what the trade partner billed, what CE has, what Procore has (portal rules) */
   function compare(row) {
     var f = row.f, num = String(f.Subcontract || '').trim().toUpperCase(), A = H.apd || { cm: {}, ce: {} }, pc = A.cm[num] || null, ce = A.ce[num] || null;
@@ -635,8 +647,8 @@
     if (pc) {
       var pcos = Array.isArray(pc.change_orders) ? r2(pc.change_orders.filter(function (x) { return /approved/i.test(x.state || x.status || '') && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per); }).reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0)) : nn(pc.approved_change_orders);
       var orig = nn(pc.contract_value), adj = orig != null && pcos != null ? r2(orig + pcos) : nn(pc.revised_contract);
-      var rp = nn(pc.retainage_percent), thru50 = /50/.test(pc.retainage_duration || '') && /thru|through/i.test(pc.retainage_duration || ''), ctd = nn(f.CompletedToDate);
-      P = { orig: orig, cos: pcos, adj: adj, ret: rp != null && ctd != null ? r2((thru50 && adj ? Math.min(ctd, adj / 2) : ctd) * rp / 100) : null, rule: rp != null ? rp + '% ' + (thru50 ? 'thru 50%' : 'throughout') : '', disc: /^y/i.test(String(pc.discount_2pct || '')) };
+      var rp = nn(pc.retainage_percent), thru50 = /50/.test(pc.retainage_duration || '') && /thru|through/i.test(pc.retainage_duration || ''), ctd = nn(f.CompletedToDate) != null ? r2(nn(f.CompletedToDate) - (nn(f._UnknownCOs) || 0)) : null;
+      P = { orig: orig, cos: pcos, adj: adj, ret: rp != null && ctd != null ? r2((thru50 && adj ? Math.min(ctd, adj / 2) : adj != null ? Math.min(ctd, adj) : ctd) * rp / 100) : null, rule: rp != null ? rp + '% ' + (thru50 ? 'thru 50%' : 'throughout') : '', disc: /^y/i.test(String(pc.discount_2pct || '')) };
     }
     /* previous approved applications on the desk: the latest earlier approved pay app's line 6 (portal rule) */
     var last = rowsOf(f.Subcontract).filter(function (r) { return r.id !== row.id && APPROVED[r.f.Status] && r.f.DocType !== 'no billing' && Number(r.f.PayRequest || 0) < Number(f.PayRequest || 1e9); })
@@ -658,7 +670,7 @@
     var plain = function (v) { return v == null ? (forEmail ? '—' : '<span class="mut">—</span>') : money(v); };   // shown, not compared
     var prevNote = K.deskPrev ? 'Previous approved pay app #' + K.deskPrev.pr + ': ' + money(K.deskPrev.v) : (K.ce ? 'CE approved applications' + (C.lastPr ? ' through ' + C.lastPr : '') : 'No earlier approved application on file');
     /* BH's own lines 8 and 10 (1 Dec 2026): work to date (capped at the contract) less retainage at the Procore rule, less what CE shows BH paid */
-    var BH = null; if (K.ce && P.ret != null && ctd != null) { var capd = P.adj != null ? Math.min(ctd, P.adj) : ctd; BH = { earned: r2(capd - P.ret) }; BH.due = r2(BH.earned - C.prev); }
+    var BH = null; if (K.ce && P.ret != null && ctd != null) { var xu = nn(f._UnknownCOs) || 0, capd = P.adj != null ? Math.min(r2(ctd - xu), P.adj) : r2(ctd - xu); BH = { earned: r2(capd - P.ret) }; BH.due = r2(BH.earned - C.prev); }
     var rows = [
       ['1. Original contract', nn(f.OriginalContract), C.orig, P.orig],
       ['2. Approved change orders', nn(f.ChangeOrders), C.cos, P.cos],
@@ -827,14 +839,31 @@
       else if (p.ok && !m && ce) add('bad', 'CO ' + p.no + ' (' + p.t + ', ' + money(p.amt) + ') is approved in Procore but has no matching RFC in CE.');
       else if (!p.ok && m && m.ok) add('warn', 'RFC ' + m.no + ' (' + money(m.amt) + ') is approved in CE, but CO ' + p.no + ' is ' + (p.st || 'not approved') + ' in Procore as of ' + d(per) + '.');
     });
+    /* change orders the PAY APP lists (its SOV lines "CO #4", "C.O. 4", "Change Order 4"), checked against Procore and CE (1 Dec 2026) */
+    var pad = function (n) { return ('00' + n).slice(-3); }, unk = 0; R._unkCo = { amt: 0, names: [] };
+    var appCos = (R.sov || []).map(function (l) { var m = String(l.desc || '').match(/\bC\.?\s?O\.?\s*#?\s*0*(\d{1,3})\b|CHANGE\s+ORDER\s*#?\s*0*(\d{1,3})\b/i); return m ? { n: Number(m[1] || m[2]), desc: String(l.desc).trim(), amt: Number(l.scheduled) || 0, td: Number(l.toDate) || 0 } : null; }).filter(Boolean);
+    if (pc) appCos.forEach(function (a) {
+      var byNo = pcos.find(function (p) { return Number(p.no) === a.n; }), byAmt = pcos.find(function (p) { return Math.abs(p.amt - a.amt) <= 1; });
+      var inCe = ccos.find(function (x) { return Math.abs(x.amt - a.amt) <= 1; });
+      if (byNo && Math.abs(byNo.amt - a.amt) <= 1) { if (!byNo.ok) add('bad', 'Pay app bills ' + a.desc + ' (' + money(a.amt) + '), but Procore CO ' + byNo.no + ' is ' + (byNo.st || 'not approved') + ' as of ' + d(per) + '.'); return; }
+      if (byAmt) { if (!byAmt.ok) add('bad', 'Pay app bills ' + a.desc + ' (' + money(a.amt) + '), which looks like Procore CO ' + byAmt.no + ' (' + byAmt.t + '): ' + (byAmt.st || 'not approved') + ' as of ' + d(per) + '.'); return; }
+      if (byNo) { add('bad', 'Pay app lists ' + a.desc + ' at ' + money(a.amt) + '; Procore CO ' + byNo.no + ' (' + byNo.t + ') is ' + money(byNo.amt) + '.'); return; }
+      unk = r2(unk + a.amt); R._unkCo.amt = r2(R._unkCo.amt + a.td); R._unkCo.names.push(a.desc);
+      add('bad', 'Pay app lists ' + a.desc + ' (' + money(a.amt) + '): Procore has no CO ' + pad(a.n) + (inCe ? '; CE has RFC ' + inCe.no + ' for that amount (' + (inCe.st || 'status unknown') + ').' : ' and CE has no RFC for that amount.') + ' Ask the trade partner what it is. If it is agreed, enter it in Procore and CE before approving; if not, it comes off the pay app.');
+    });
+    /* no CO lines on the SOV: fall back to the cover's "Number(s) 1 through 4" */
+    if (pc && !appCos.length && R.coNote) {
+      var thr = String(R.coNote).match(/through\W*?(\d{1,3})/i), hi = pcos.filter(function (p) { return p.ok; }).reduce(function (m, p) { return Math.max(m, Number(p.no) || 0); }, 0);
+      if (thr && Number(thr[1]) > hi) add('bad', 'Pay app claims change orders through ' + thr[1] + '; Procore has approved COs only through ' + (hi ? pad(hi) : 'none') + ' as of ' + d(per) + '.');
+    }
     var ref = P && P.adj != null ? P.adj : C && C.adj;
-    if (dif(c.adjusted, P && P.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + ', Procore ' + money(P.adj) + ' (approved COs by ' + d(per) + ').');
+    if (dif(c.adjusted, P && P.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + ', Procore ' + money(P.adj) + ' (approved COs by ' + d(per) + ').' + (unk && !dif(r2(P.adj + unk), c.adjusted) ? ' The difference is the change order(s) above that Procore does not have.' : ''));
     if (dif(c.adjusted, C && C.adj)) add(dif(c.adjusted, P && P.adj) ? 'bad' : 'warn', 'Adjusted contract: pay app ' + money(c.adjusted) + ', CE ' + money(C.adj) + (dif(c.adjusted, P && P.adj) ? '.' : ' — CE is behind Procore; enter the approved CO in CE.'));
     if (c.completedToDate != null && ref != null && c.completedToDate > ref + 1) add('bad', 'Billed to date ' + money(c.completedToDate) + ' is more than the contract (' + money(ref) + ').');
     /* retainage */
     if (P && P.ret != null && dif(c.retainage, P.ret)) {
       var held = C ? C.ret : null;
-      add('bad', 'Retainage: pay app holds ' + money(c.retainage) + (R.retText ? ' (' + R.retText + ')' : '') + '; Procore says ' + P.rule + ' = ' + money(P.ret) + '.' + (c.retainage < P.ret - 1 ? ' BH does not release retainage on pay apps: accounting releases it at the end of the job, after the owner pays the retainage held, and no retainage pay app is needed. The pay app needs to hold ' + money(P.ret) + ', like any other pay app.' : '') + (held != null && c.retainage < held - 1 ? ' (CE holds ' + money(held) + ' to date.)' : ''));
+      add('bad', 'Retainage: pay app holds ' + money(c.retainage) + (R.retText ? ' (' + R.retText + ')' : '') + '; Procore says ' + P.rule + ' = ' + money(P.ret) + '.' + (nn(row.f._UnknownCOs) ? ' The difference is retainage on the change order(s) Procore does not have: BH holds ' + P.rule + ' on ' + money(r2(c.completedToDate - nn(row.f._UnknownCOs))) + ' billed without them.' : '') + (c.retainage < P.ret - 1 && !nn(row.f._UnknownCOs) ? ' BH does not release retainage on pay apps: accounting releases it at the end of the job, after the owner pays the retainage held, and no retainage pay app is needed. The pay app needs to hold ' + money(P.ret) + ', like any other pay app.' : '') + (held != null && c.retainage < held - 1 ? ' (CE holds ' + money(held) + ' to date.)' : ''));
     }
     /* retainage CE actually held on each earlier pay request, against Procore's rate (throughout only: a thru-50% cap needs the running total) */
     var early = 0;
@@ -850,13 +879,13 @@
     if (C && c.completedToDate != null && R.sovSum && dif(R.sovSum.previous, C.ctd)) add('warn', 'Schedule of values "from previous application" totals ' + money(R.sovSum.previous) + '; CE has ' + money(C.ctd) + ' billed.');
     /* what BH would pay, by its own figures */
     if (c.completedToDate != null && C) {
-      var ctd = ref != null ? Math.min(c.completedToDate, ref) : c.completedToDate, ret = P && P.ret != null ? (c.completedToDate > ref ? r2(P.ret * ref / c.completedToDate) : P.ret) : c.retainage;
+      var xu0 = nn(row.f._UnknownCOs) || 0, ctd0 = r2(c.completedToDate - xu0), ctd = ref != null ? Math.min(ctd0, ref) : ctd0, ret = P && P.ret != null ? P.ret : c.retainage;
       /* BH rules (1 Dec 2026, accounting): every pay app holds retainage at the subcontract rate on everything billed to date, and
          previous payments are what BH actually paid. Retainage paid early on an earlier pay app is held back on this one, so CE
          shows the full retainage held. Retainage is never released on a pay app: the full amount held goes out as one final payment
          after the owner pays, no pay app needed - the amount on the final waiver. */
       var due = r2(ctd - ret - C.prev);
-      if (dif(due, c.balanceDue)) add('info', 'Balance due by BH\'s figures: ' + money(due) + ' (completed ' + money(ctd) + ', less retainage ' + (P && P.rule ? P.rule + ' ' : '') + money(ret) + ', less BH paid to date ' + money(C.prev) + ')' + (early ? ', which holds back the ' + money(early) + ' paid early' : '') + '. The pay app asks ' + money(c.balanceDue) + '.' + (K.disc ? ' Less 2% discount.' : ''));
+      if (dif(due, c.balanceDue)) add('info', 'Balance due by BH\'s figures: ' + money(due) + ' (completed ' + money(ctd) + (xu0 ? ' without the change order(s) Procore does not have' : '') + ', less retainage ' + (P && P.rule ? P.rule + ' ' : '') + money(ret) + ', less BH paid to date ' + money(C.prev) + ')' + (early ? ', which holds back the ' + money(early) + ' paid early' : '') + '. The pay app asks ' + money(c.balanceDue) + '.' + (K.disc ? ' Less 2% discount.' : ''));
     }
     /* last pay app (bills 100% of the Procore contract): the final retainage the waiver should list, and whether CE held it right */
     R._final = null;
@@ -952,11 +981,33 @@
     if (act === 'paste') { var ta = $('#pp-paste'); if (ta) ta.focus(); }
   }
 
+  /* retainage at a glance, top of the check window (1 Dec 2026): the rule, what this pay app should hold by BH's figures
+     (rate x completed to date, capped at the Procore contract; thru 50% caps the base at half the contract), what it holds,
+     what CE has held, and the final retainage on the full contract */
+  function retStrip(R, P, C) {
+    var c = R.cover || {}; if (!P || !P.rule) return '<div class="pp-ret"><div><span>Retainage</span><b>Not set on the Procore commitment</b></div>' + (c.retainage != null ? '<div><span>Pay app holds</span><b>' + money(c.retainage) + '</b></div>' : '') + '</div>';
+    var rate = parseFloat(P.rule) / 100, thru50 = /50/.test(P.rule), adj = P.adj;
+    /* change orders the pay app bills that Procore doesn't have are left out of the base (checkFindings sets R._unkCo) */
+    var U = R._unkCo && R._unkCo.amt ? R._unkCo : null, billed = c.completedToDate != null ? r2(c.completedToDate - (U ? U.amt : 0)) : null;
+    var base = billed != null ? (adj != null ? Math.min(billed, adj) : billed) : null;
+    var capped = base != null && thru50 && adj ? Math.min(base, adj / 2) : base, should = capped != null ? r2(capped * rate) : null;
+    var fin = adj != null ? r2((thru50 ? adj / 2 : adj) * rate) : null, off = should != null && c.retainage != null && Math.abs(should - c.retainage) > 1;
+    var how = base == null ? '' : (Math.round(rate * 10000) / 100) + '% × ' + money(capped) + (thru50 ? ' (completed to date, up to 50% of the contract)' : ' completed to date') + (billed != null && adj != null && billed > adj + 1 ? ', capped at the Procore contract' : '') + (U ? ', leaving out ' + U.names.join(', ') + ' (' + money(U.amt) + ', not in Procore)' : '');
+    return '<div class="pp-ret">' +
+      '<div><span>Retainage (Procore)</span><b>' + esc(P.rule) + '</b></div>' +
+      '<div><span>This pay app should hold</span><b>' + (should == null ? '—' : money(should)) + '</b><i>' + esc(how) + '</i></div>' +
+      '<div' + (off ? ' class="off"' : '') + '><span>Pay app holds</span><b>' + (c.retainage == null ? '—' : money(c.retainage)) + '</b><i>' + (c.retainage == null ? '' : off ? (c.retainage < should ? 'short ' : 'over ') + money(Math.abs(r2(should - c.retainage))) : 'matches ✓') + '</i></div>' +
+      (C && C.ret != null ? '<div><span>CE held to date</span><b>' + money(C.ret) + '</b><i>through ' + esc(C.lastPr || 'last invoice') + '</i></div>' : '') +
+      (fin != null ? '<div><span>Final retainage</span><b>' + money(fin) + '</b><i>' + (Math.round(rate * 10000) / 100) + '% of the ' + money(adj) + ' contract' + (thru50 ? ', first 50%' : '') + ', paid at closeout</i></div>' : '') +
+      '</div>';
+  }
+
   function renderCheck() {
     var el = $('#pay-check'), X = H.check; if (!el || !X) return;
     var R = X.R, c = R.cover, num = String(R.subcontract || R.project || '').trim().toUpperCase(), A = H.apd || { cm: {}, ce: {} }, pc = A.cm[num], ce = A.ce[num];
     var row = X.row ? X.row : { id: 'upload', f: { Subcontract: num, PayRequest: R.payRequest, PeriodEnding: R.periodEnding, OriginalContract: c.original, ChangeOrders: c.changeOrders, AdjustedContract: c.adjusted,
       CompletedToDate: c.completedToDate, RetainageHeld: c.retainage, PreviousPayments: c.previous, BalanceDue: c.balanceDue, SOVLines: R.sov.length ? JSON.stringify(R.sov.map(function (l) { return { k: l.item, prev: l.previous, this: l.thisPeriod, stored: l.stored }; })) : '' } };
+    var U0 = unknownCos(R.sov, pc); if (U0.amt) row = Object.assign({}, row, { f: Object.assign({}, row.f, { _UnknownCOs: U0.amt }) });
     var K = compare(row), F = checkFindings(R, K, num, row), C = K.ce || {}, P = K.pc || {};
     var icon = { bad: '✗', warn: '!', info: 'i', ok: '✓' }, dif = function (a, b) { return a != null && b != null && Math.abs(a - b) > 1; };
     var d = function (s) { return s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US') : ''; };
@@ -989,6 +1040,7 @@
       '<div class="pp-kick">ATTACHMENT G · APPLICATION FOR PAYMENT · PAY APP #' + esc(R.payRequest || '?') + '</div>' +
       '<h2 class="pp-h">' + esc((jobNo ? jobNo + ' ' : '') + jobName) + '</h2>' +
       '<div class="pp-meta">Subcontract ' + esc(num || '?') + ' · ' + esc(who) + (K.disc ? ' <span class="pp-badge">2% DISCOUNT</span>' : '') + (!pc && !ce ? ' <span class="pp-badge bad">NOT FOUND IN CE OR PROCORE</span>' : '') + '</div>' +
+      retStrip(R, P, C) +
       '<div class="pp-alert' + (bad ? ' bad' : ' ok') + '"><b>' + (bad ? bad + ' discrepanc' + (bad > 1 ? 'ies' : 'y') + ' to resolve.' : 'No discrepancies against CE or Procore.') + '</b><ul class="hub-findings">' + F.filter(function (x) { return x.k !== 'ok'; }).map(function (x) { return '<li class="' + x.k + '"><span aria-hidden="true">' + icon[x.k] + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></div>' +
       '<h3 class="pp-sec">1 · Contract <span>· as submitted, with BH\'s records beside it</span></h3>' +
       '<div class="pp-tiles">' + tile('1 · Original contract', c.original, [['CE', C.orig], ['Procore', P.orig]]) + tile('2 · Approved change orders', c.changeOrders, [['CE', C.cos], ['Procore', P.cos]], 'approved by ' + d(R.periodEnding)) +

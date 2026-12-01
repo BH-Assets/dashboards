@@ -300,3 +300,12 @@ body.hub-page{background:#f7f5f1;margin:0}
 .pp-body .pp-btn{color:#211e1e;border-color:#8a8178;background:#fff}.pp-body .pp-btn:hover{border-color:#211e1e}
 .pp-body .pp-btn.pp-btn-go{background:#c8102e;color:#fff;border-color:#c8102e}.pp-body .pp-btn.pp-btn-go:hover{background:#a50d26}
 .pp-sovedit td:nth-child(2){width:34%}.pp-sovedit .pp-in.num{max-width:130px;margin-left:auto;display:block}
+
+/* retainage strip at the top of the pay app check (1 Dec 2026) */
+.pp-ret{display:flex;flex-wrap:wrap;gap:0;margin:12px 0 4px;border:1px solid #d9d1c4;background:#fff}
+.pp-ret>div{flex:1 1 150px;padding:8px 12px;border-right:1px solid #ece6dc}
+.pp-ret>div:last-child{border-right:0}
+.pp-ret span{display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#6b645c}
+.pp-ret b{display:block;font-size:16px;margin-top:2px}
+.pp-ret i{display:block;font-style:normal;font-size:11px;color:#6b645c;margin-top:2px}
+.pp-ret>div.off b,.pp-ret>div.off i{color:#c8102e}
