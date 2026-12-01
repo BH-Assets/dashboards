@@ -809,8 +809,10 @@
     /* what BH would pay, by its own figures */
     if (c.completedToDate != null && C) {
       var ctd = ref != null ? Math.min(c.completedToDate, ref) : c.completedToDate, ret = P && P.ret != null ? (c.completedToDate > ref ? r2(P.ret * ref / c.completedToDate) : P.ret) : c.retainage;
-      var due = r2(ctd - ret - C.prev);
-      if (dif(due, c.balanceDue)) add('info', 'By BH\'s figures (contract ' + money(ref) + ', ' + (P && P.rule ? 'retainage ' + P.rule : 'pay app retainage') + ', CE previous ' + money(C.prev) + ') the balance due would be ' + money(due) + '; the pay app asks ' + money(c.balanceDue) + '.' + (K.disc ? ' Less 2% discount.' : ''));
+      var due = r2(ctd - ret - C.prev), released = r2(ctd - C.prev), final = ref != null && c.completedToDate >= ref - 1;
+      var tail = ' The pay app asks ' + money(c.balanceDue) + '.' + (K.disc ? ' Less 2% discount.' : '');
+      if (final && ret > 0 && c.retainage < ret - 1) add('info', 'Balance due by BH\'s figures (contract ' + money(ref) + ', CE previous ' + money(C.prev) + '): ' + money(due) + ' if retainage stays held (' + (P && P.rule ? P.rule : 'per the subcontract') + '), or ' + money(released) + ' if you release retainage on this final.' + tail);
+      else if (dif(due, c.balanceDue)) add('info', 'Balance due by BH\'s figures (contract ' + money(ref) + ', ' + (P && P.rule ? 'retainage ' + P.rule : 'pay app retainage') + ', CE previous ' + money(C.prev) + '): ' + money(due) + '.' + tail);
     }
     R.checks.filter(function (x) { return !x.ok; }).forEach(function (x) { add('bad', 'Pay app math: ' + x.t); });
     if (!out.some(function (x) { return x.k === 'bad'; })) add('ok', 'No discrepancies against CE or Procore.');
