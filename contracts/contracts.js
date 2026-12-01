@@ -196,13 +196,38 @@
       }
     } catch (e) { msg('Could not load from Procore: ' + e.message, true); return; }
     var sel = $('#job');
-    sel.innerHTML = '<option value="">Pick a job</option>' + S.projects.map(function (p) { return '<option value="' + p.id + '">' + esc((p.project_number ? p.project_number + ' · ' : '') + p.name) + '</option>'; }).join('');
+    fillJobs('');
     sel.disabled = false;
+    /* job search (1 Dec 2026): typing narrows the list by job number or name ("GL" finds GL Pack); Enter picks the first match */
+    var q = $('#job-q');
+    if (q) {
+      q.disabled = false;
+      q.oninput = function () { fillJobs(q.value); };
+      q.onkeydown = function (e) {
+        if (e.key === 'Escape') { q.value = ''; fillJobs(''); return; }
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); var first = jobMatches(q.value)[0];
+        if (first && String(first.id) !== sel.value) { sel.value = String(first.id); pickJob(); }
+      };
+    }
     var last = null; try { last = localStorage.getItem('bh.contracts.job'); } catch (_) {}
     if (last && S.projects.some(function (p) { return String(p.id) === last; })) { sel.value = last; await pickJob(); }
     sel.onchange = pickJob;
     stamp();
     if (window.BHHub && window.BHHub.ready) window.BHHub.ready();   // #pay/item/<id> links from the PM email
+  }
+  function jobLabel(p) { return (p.project_number ? p.project_number + ' · ' : '') + p.name; }
+  function jobMatches(text) {
+    var words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return S.projects.filter(function (p) { var t = jobLabel(p).toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+  }
+  function fillJobs(text) {
+    var sel = $('#job'), cur = sel.value, list = jobMatches(text);
+    var keep = cur && !list.some(function (p) { return String(p.id) === cur; }) ? S.projects.find(function (p) { return String(p.id) === cur; }) : null;   // the job you are on stays in the list
+    if (keep) list = [keep].concat(list);
+    sel.innerHTML = '<option value="">' + (text ? (list.length - (keep ? 1 : 0)) + ' match' + (list.length - (keep ? 1 : 0) === 1 ? '' : 'es') + ' for "' + esc(text) + '"' : 'Pick a job') + '</option>' +
+      list.map(function (p) { return '<option value="' + p.id + '">' + esc(jobLabel(p)) + '</option>'; }).join('');
+    sel.value = cur || '';
   }
   async function pickJob() {
     var id = $('#job').value; msg('');

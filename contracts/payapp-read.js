@@ -84,7 +84,11 @@
       var desc = body.slice(0, body.indexOf(String(body.match(MONEY)[0]))).trim();
       R.sov.push({ item: Number(m[1]), desc: desc, scheduled: five[0], previous: five[1], thisPeriod: five[2], stored: five[3], toDate: five[4], pct: pct != null ? Number(pct) : null });
     });
-    /* arithmetic on the pay app itself */
+    arith(R);
+    return R;
+  }
+  function arith(R) {
+    R.checks = [];
     var c = R.cover, ok = function (a, b) { return a == null || b == null || Math.abs(a - b) <= 1; }, chk = function (pass, t) { R.checks.push({ ok: !!pass, t: t }); };
     if (c.original != null && c.changeOrders != null && c.adjusted != null) chk(ok(r2(c.original + c.changeOrders), c.adjusted), 'Original + change orders = adjusted contract (' + fmt(r2(c.original + c.changeOrders)) + ' vs ' + fmt(c.adjusted) + ')');
     if (c.workInPlace != null && c.stored != null && c.completedToDate != null) chk(ok(r2(c.workInPlace + c.stored), c.completedToDate), 'Work in place + stored = completed to date');
@@ -105,8 +109,13 @@
     } else R.notes.push('No schedule of values lines were read.');
     return R;
   }
+  /* a pay app already on file (portal submission or keyed figures): same shape as parse(), same checks */
+  function fromFigures(cover, sov, meta) {
+    var R = Object.assign({ text: true, cover: cover || {}, sov: sov || [], sovTotal: null, notes: [], checks: [] }, meta || {});
+    return arith(R);
+  }
   var fmt = function (v) { return v == null ? '—' : (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
-  var api = { lines: lines, parse: parse, _num: num, _money: moneyOf };
+  var api = { lines: lines, parse: parse, fromFigures: fromFigures, _num: num, _money: moneyOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BHPayRead = api;
 })(this);

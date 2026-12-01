@@ -270,3 +270,8 @@ body.hub-page{background:#f7f5f1;margin:0}
 .pp-foot{font-size:12px;color:#6b6768;margin:18px 0 0}
 @media (max-width:760px){.pp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-sov{font-size:12px}}
 .pp-final{max-width:640px}.pp-final td:first-child{width:70%}
+/* job search (1 Dec 2026) */
+.hub-jobpick label{color:#c9c6c7}
+.hub-jobpick input[type=search]{font:400 14px var(--bh-font);padding:8px 10px;border:0;background:#fff;color:#211e1e;width:150px}
+.hub-jobpick input[type=search]::placeholder{color:#8a8687}
+@media (max-width:720px){.hub-jobpick input[type=search]{width:100%}}

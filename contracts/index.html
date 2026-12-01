@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' https://contracts-api.baileyharris.com https://pay.baileyharris.com https://graph.microsoft.com https://login.microsoftonline.com https://*.sharepoint.com https://storage.procore.com https://*.procore.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; frame-src https://login.microsoftonline.com; base-uri 'self'; object-src 'none'; form-action 'self' https://login.microsoftonline.com;">
 <title>Project Hub · Bailey-Harris</title>
-<link rel="stylesheet" href="contracts.css?v=20261201c">
+<link rel="stylesheet" href="contracts.css?v=20261201d">
 <link rel="stylesheet" href="/bh-shell.css">
 <script src="/bh-shell.js" defer></script>
 </head>
 <body class="bh-page hub-page">
 <header class="hub-top">
   <a class="hub-brand" href="/" aria-label="Bailey-Harris desks"><span class="sq" aria-hidden="true"></span><span class="nm">BAILEY-HARRIS</span><span class="ds">Project Hub</span></a>
-  <label class="hub-jobpick"><span>Job</span><select id="job" disabled><option>Sign in to load jobs</option></select></label>
+  <div class="hub-jobpick"><label for="job">Job</label><input id="job-q" type="search" placeholder="Search jobs" aria-label="Search jobs by number or name" autocomplete="off" disabled><select id="job" disabled><option>Sign in to load jobs</option></select></div>
   <div class="cd-conn hub-conn" id="conn"></div>
   <span class="hub-spacer"></span>
   <span class="hub-asof">Data as of <strong id="asof">Not loaded</strong></span>
@@ -129,10 +129,10 @@
 <script src="/msal-browser.min.js"></script>
 <script src="jszip.min.js"></script>
 <script src="pdf.min.js"></script>
-<script src="contracts-docs.js?v=20261201c"></script>
-<script src="payapp-read.js?v=20261201c"></script>
-<script src="contracts.js?v=20261201c"></script>
-<script src="reminder-email.js?v=20261201c"></script>
-<script src="hub.js?v=20261201c"></script>
+<script src="contracts-docs.js?v=20261201d"></script>
+<script src="payapp-read.js?v=20261201d"></script>
+<script src="contracts.js?v=20261201d"></script>
+<script src="reminder-email.js?v=20261201d"></script>
+<script src="hub.js?v=20261201d"></script>
 </body>
 </html>

@@ -384,7 +384,7 @@
       .map(function (k) { return '<div class="' + k[2] + '"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
     $('#pay-list').innerHTML = list.length ? '<div class="bh-table-wrap"><table class="bh-table hub-table"><thead><tr><th>Trade partner</th><th class="num">Contract</th><th class="num">Due this period</th><th>Answer</th><th>Checks</th><th><span class="vh">Action</span></th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>'
       : '<p class="bh-caption">No approved, executed subcontracts on this job.</p>';
-    if (H.sel) renderReview(); else $('#pay-review').hidden = true;
+    renderReview();
   }
   async function fileItem(path) { var Q = await queue(); return gcall('GET', '/sites/' + Q.sid + '/drive/root:/' + encodeURI(path) + '?$select=webUrl,size,name'); }
   function filesOf(row) {
@@ -392,26 +392,54 @@
     parseLog(row).forEach(function (e) { (e.files || []).forEach(function (x) { if (x.path && !out.some(function (o) { return o.path === x.path; })) out.push({ name: x.name || x.path.split('/').pop(), path: x.path }); }); });
     return out;
   }
-  function renderReview() {
-    var row = H.sel, el = $('#pay-review'); if (!row) { el.hidden = true; return; }
+  /* PM review opens in the same window as "Upload pay app for sub" (1 Dec 2026): portal pay apps from their saved figures and
+     schedule of values, emailed ones by reading their Attachment G PDF; the review actions sit at the bottom. */
+  function reviewFoot(row) {
     var c = subs().find(function (x) { return String(x.number).toUpperCase() === String(row.f.Subcontract).toUpperCase(); }) || {};
-    var f = row.f, k = kindOf(row), ck = checks(row, c), log = parseLog(row), files = filesOf(row);
-    var line = function (l, v, b) { return '<tr' + (b ? ' class="tot"' : '') + '><td>' + l + '</td><td class="num">' + (v == null || v === '' ? '—' : money(v)) + '</td></tr>'; };
-    el.innerHTML = '<div class="hub-eyebrow"><span class="sq"></span>PM review</div>' +
-      '<h3>' + esc(f.Vendor || (c.vendor && c.vendor.company) || '') + '</h3><div class="mut">' + esc(f.Subcontract) + (f.PayRequest ? ' · pay app ' + esc(f.PayRequest) : '') + ' · ' + esc(KIND[k][0].toLowerCase()) + (f.ReceivedAt ? ' ' + esc(new Date(f.ReceivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) : '') + (f.MatchBasis === 'portal' ? ' through the portal' : '') + '</div>' +
-      (files.some(function (x) { return x.main; }) ? '<div class="hub-actions"><button class="bh-btn-outline" data-file="' + files.findIndex(function (x) { return x.main; }) + '">Open the Attachment G</button></div>' : '') +
-      compareTable(row, compare(row), false) + (H.apdErr ? '<p class="mut small">CE and Procore columns not loaded: ' + esc(H.apdErr) + '</p>' : '') +
-      '<table class="hub-fig" hidden>' + line('Original contract', f.OriginalContract) + line('Change orders', f.ChangeOrders) + line('Adjusted contract', f.AdjustedContract, 1) + line('Completed and stored to date', f.CompletedToDate) + line('Retainage', f.RetainageHeld) + line('Previous payments', f.PreviousPayments) + line('Due this period', f.BalanceDue, 1) + '</table>' +
+    var k = kindOf(row), ck = checks(row, c), log = parseLog(row), files = filesOf(row);
+    return '<h3 class="pp-sec">PM review <span>· ' + esc(KIND[k][0].toLowerCase()) + (row.f.ReceivedAt ? ' ' + esc(new Date(row.f.ReceivedAt).toLocaleDateString('en-US')) : '') + '</span></h3>' +
       '<div class="hub-eyebrow small">Checked against the commitment and prime contract</div><ul class="hub-checks">' + ck.map(function (x) { return '<li class="' + x.k + '">' + esc(x.t) + '</li>'; }).join('') + '</ul>' +
       '<div class="hub-files">' + (files.length ? files.map(function (x, i) { return '<button class="hub-link" data-file="' + i + '">' + esc(x.main ? 'Attachment G · ' + x.name : x.name) + '</button>'; }).join('') : '<span class="mut">No files on this row.</span>') + '</div>' +
-      '<details class="hub-hist"><summary>Approval history (' + log.length + ')</summary><ol>' + log.map(function (e) { return '<li><b>' + esc(e.s || '') + '</b> · ' + esc(e.at ? new Date(e.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + ' · ' + esc(e.by || '') + (e.note ? '<div>' + esc(e.note) + '</div>' : '') + '</li>'; }).join('') + '</ol></details>' +
+      '<details class="hub-hist"><summary>Approval history (' + log.length + ')</summary><ol>' + log.map(function (e) { return '<li><b>' + esc(e.s || '') + '</b> · ' + esc(e.at ? new Date(e.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + ' · ' + esc(e.by || '') + (e.note ? '<div class="mut">' + esc(e.note) + '</div>' : '') + '</li>'; }).join('') + '</ol></details>' +
       (k === 'submitted' ? '<label class="hub-note">Note (required to approve as noted or return)<textarea id="rv-note" rows="3"></textarea></label>' +
-        '<div class="hub-actions"><button class="bh-btn" data-decide="approve">Approve and email payables@</button><button class="bh-btn-outline" data-decide="noted">Approve as noted</button><button class="bh-btn-outline hub-danger" data-decide="return">Return to trade partner</button></div>'
+        '<div class="hub-actions"><button class="bh-btn" data-decide="approve">Approve and email payables@</button><button class="bh-btn-outline" data-decide="noted">Approve as noted</button><button class="bh-btn-outline hub-danger" data-decide="return">Return to the trade partner</button></div>'
         : k === 'approved' ? '<div class="hub-actions"><button class="bh-btn-outline" data-decide="resend">Email payables@ again</button></div>' : '') +
-      '<p class="mut small">Approving emails payables@ with the figures, the Attachment G and backup, and this approval history. Drew enters it in ComputerEase as he does today.</p>' +
-      '<button class="hub-close" data-close aria-label="Close review">×</button>';
-    el.hidden = false;
-    el._files = files;
+      '<p class="mut small">Approving emails payables@ with the figures, the Attachment G and backup, and this approval history. Drew enters it in ComputerEase as he does today.</p>';
+  }
+  function figuresOf(row) {
+    var f = row.f, sv = null; try { sv = JSON.parse(f.SOVLines || 'null'); } catch (_) {}
+    var sov = Array.isArray(sv) ? sv.map(function (l, i) { return { item: l.item || i + 1, desc: l.desc || l.k || '', scheduled: Number(l.scheduled) || 0, previous: Number(l.prev) || 0, thisPeriod: Number(l.this) || 0, stored: Number(l.stored) || 0, toDate: Number(l.toDate != null ? l.toDate : (Number(l.prev) || 0) + (Number(l.this) || 0) + (Number(l.stored) || 0)) || 0, pct: l.pct }; }) : [];
+    var ctd = nn(f.CompletedToDate), ret = nn(f.RetainageHeld), st = sov.length ? r2(sov.reduce(function (t, l) { return t + l.stored; }, 0)) : null;
+    return BHPayRead.fromFigures({ original: nn(f.OriginalContract), changeOrders: nn(f.ChangeOrders), adjusted: nn(f.AdjustedContract), completedToDate: ctd, retainage: ret, previous: nn(f.PreviousPayments), balanceDue: nn(f.BalanceDue),
+      stored: st, workInPlace: st != null && ctd != null ? r2(ctd - st) : null, totalLessRet: ctd != null && ret != null ? r2(ctd - ret) : null }, sov,
+      { subcontract: f.Subcontract, payRequest: f.PayRequest, periodEnding: String(f.PeriodEnding || '').slice(0, 10), from: f.Vendor });
+  }
+  async function renderReview() {
+    var row = H.sel, side = $('#pay-review'); if (side) side.hidden = true;
+    var el = $('#pay-check'); if (!el) return;
+    if (!row) { if (H.check && H.check.row) { H.check = null; el.hidden = true; el.innerHTML = ''; } return; }
+    var files = filesOf(row), main = files.find(function (x) { return x.main; });
+    H.rcache = H.rcache || {};
+    var key = row.id + '|' + (row.f.Modified || row.f.Status || '');
+    if (!H.rcache[key]) {
+      el.hidden = false; el.innerHTML = '<div class="pp-win"><div class="pp-bar"><div class="pp-brand"><span class="pp-sq"></span>BAILEY-HARRIS CONSTRUCTION</div><div class="pp-acts"><button class="pp-btn" data-closechk>Close ✕</button></div></div><div class="pp-body"><div class="pp-card"><p>Opening ' + esc(row.f.Vendor || row.f.Subcontract || 'the pay app') + '…</p></div></div></div>';
+      var R = null;
+      try {
+        if (row.f.SOVLines || !main || !/\.pdf$/i.test(main.name)) R = figuresOf(row);
+        else {
+          var Q = await queue(); var bytes = await gbytes('/sites/' + Q.sid + '/drive/root:/' + encodeURI(main.path) + ':/content');
+          pdfjsLib.GlobalWorkerOptions.workerSrc = '/contracts/pdf.worker.min.js';
+          R = BHPayRead.parse(await BHPayRead.lines(pdfjsLib, new Uint8Array(bytes)));
+          if (!R.text || R.cover.completedToDate == null) { var fr = figuresOf(row); fr.notes = (R.notes || []).concat(['The PDF could not be read, so the figures keyed on the row are shown.']); R = fr; }
+          if (row.f.Subcontract) R.subcontract = row.f.Subcontract;
+        }
+        await apData().catch(function () {});
+      } catch (err) { R = figuresOf(row); R.notes.push('Could not read the Attachment G (' + err.message + '); showing the figures keyed on the row.'); }
+      H.rcache[key] = R;
+    }
+    if (H.sel !== row) return;
+    H.check = { file: main ? main.name : 'Pay app ' + (row.f.PayRequest || ''), R: H.rcache[key], row: row };
+    renderCheck(); el._files = files;
   }
   async function openFile(x) {
     try { var Q = await queue(); var bytes = await gbytes('/sites/' + Q.sid + '/drive/root:/' + encodeURI(x.path) + ':/content');
@@ -724,7 +752,7 @@
       H.pending = { id: String(id), period: f.BillingPeriod || null }; H.pendingId = null;
       if (location.hash.indexOf('#pay') !== 0 || /item/.test(location.hash)) history.replaceState(null, '', '#pay');
       var nav = document.querySelector('[data-view="pay"]'); if (nav && H.view !== 'pay') nav.click();
-      var sel = $('#job');
+      var sel = $('#job'), jq = $('#job-q'); if (jq && jq.value) { jq.value = ''; jq.dispatchEvent(new Event('input')); }   // a search can hide the job
       if (!S.project || String(S.project.id) !== String(pj.id)) { sel.value = String(pj.id); if (sel.onchange) await sel.onchange(); }
       else await loadPay(true);
       var top = $('#pay-when'); if (top && top.scrollIntoView) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -749,17 +777,17 @@
     if (t.dataset && t.dataset.sovok) { sovAction('ok', t.dataset.sovok); return; }
     if (t.dataset && t.dataset.sovback) { sovAction('back', t.dataset.sovback); return; }
     if (t.closest && t.closest('.hub-sov')) return;   // clicks inside the panel don't collapse the row
-    if (t.dataset && t.dataset.file != null) { var fs = $('#pay-review')._files || []; if (fs[+t.dataset.file]) openFile(fs[+t.dataset.file]); return; }
+    if (t.dataset && t.dataset.file != null) { var pc = $('#pay-check'), fs = (pc && !pc.hidden && pc._files) || $('#pay-review')._files || []; if (fs[+t.dataset.file]) openFile(fs[+t.dataset.file]); return; }
     if (t.hasAttribute && t.hasAttribute('data-close')) { H.sel = null; renderPay(); return; }
     if (t.dataset && t.dataset.field) { insertField(t.dataset.field); return; }
     if (t.dataset && t.dataset.emview) { H.emText = t.dataset.emview === 'text'; renderPreview(); return; }
     if (t.id === 'em-save-tpl') saveTpl(false); else if (t.id === 'em-reset') { if (confirm('Put the default wording back in the company template?')) saveTpl(true); }
     else if (t.id === 'em-save-job') saveJob(); else if (t.id === 'em-test') sendTest(); else if (t.id === 'pay-refresh') loadPay(true);
     else if (t.id === 'pay-upload') { var fi = $('#pay-file'); if (fi) { fi.value = ''; fi.click(); } }
-    else if (t.hasAttribute && t.hasAttribute('data-closechk')) { H.check = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } }
+    else if (t.hasAttribute && t.hasAttribute('data-closechk')) { H.check = null; H.sel = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } }
     else if (t.hasAttribute && t.hasAttribute('data-copychk')) { var ck2 = $('#pay-check'); if (ck2 && ck2._summary && navigator.clipboard) navigator.clipboard.writeText(ck2._summary).then(function () { t.textContent = 'Copied'; setTimeout(function () { t.textContent = 'Copy findings'; }, 1500); }); }
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && H.check) { H.check = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } return; } if (e.target.closest && e.target.closest('a.hub-pclink')) return; var br = e.target.closest && e.target.closest('.hub-buyrow'); if (br && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleBuy(br.dataset.key); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && H.check) { H.check = null; H.sel = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } return; } if (e.target.closest && e.target.closest('a.hub-pclink')) return; var br = e.target.closest && e.target.closest('.hub-buyrow'); if (br && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleBuy(br.dataset.key); } });
   document.addEventListener('input', function (e) { if (/^em-(subject|body|note)$/.test(e.target.id)) { H.lastFocus = e.target.id === 'em-note' ? H.lastFocus : e.target; renderPreview(); } });
   document.addEventListener('focusin', function (e) { if (e.target.id === 'em-subject' || e.target.id === 'em-body') H.lastFocus = e.target; });
   document.addEventListener('change', function (e) { if (e.target.id === 'pay-file' && e.target.files && e.target.files[0]) { checkPdf(e.target.files[0]); return; } if (e.target.id === 'pay-notify') saveNotify(e.target.checked); if (e.target.id === 'pay-period') { H.period = e.target.value; H.sel = null; renderPay(); } if (e.target.id === 'em-as') renderPreview(); });
@@ -778,7 +806,7 @@
       var R = BHPayRead.parse(await BHPayRead.lines(pdfjsLib, new Uint8Array(await file.arrayBuffer())));
       if (!R.text) throw new Error(R.notes[0]);
       await apData();
-      H.check = { file: file.name, R: R }; renderCheck();
+      H.sel = null; H.check = { file: file.name, R: R }; renderCheck(); el._files = [];
     } catch (e) { var pb = el.querySelector('.pp-card'); if (pb) pb.innerHTML = '<div class="cd-msg is-bad">' + esc(e.message) + '</div>'; }
   }
   function checkFindings(R, K, num, row) {
@@ -845,8 +873,8 @@
   function renderCheck() {
     var el = $('#pay-check'), X = H.check; if (!el || !X) return;
     var R = X.R, c = R.cover, num = String(R.subcontract || R.project || '').trim().toUpperCase(), A = H.apd || { cm: {}, ce: {} }, pc = A.cm[num], ce = A.ce[num];
-    var row = { id: 'upload', f: { Subcontract: num, PayRequest: R.payRequest, PeriodEnding: R.periodEnding, OriginalContract: c.original, ChangeOrders: c.changeOrders, AdjustedContract: c.adjusted,
-      CompletedToDate: c.completedToDate, RetainageHeld: c.retainage, PreviousPayments: c.previous, BalanceDue: c.balanceDue, SOVLines: R.sov.length ? JSON.stringify(R.sov) : '' } };
+    var row = X.row ? X.row : { id: 'upload', f: { Subcontract: num, PayRequest: R.payRequest, PeriodEnding: R.periodEnding, OriginalContract: c.original, ChangeOrders: c.changeOrders, AdjustedContract: c.adjusted,
+      CompletedToDate: c.completedToDate, RetainageHeld: c.retainage, PreviousPayments: c.previous, BalanceDue: c.balanceDue, SOVLines: R.sov.length ? JSON.stringify(R.sov.map(function (l) { return { k: l.item, prev: l.previous, this: l.thisPeriod, stored: l.stored }; })) : '' } };
     var K = compare(row), F = checkFindings(R, K, num, row), C = K.ce || {}, P = K.pc || {};
     var icon = { bad: '✗', warn: '!', info: 'i', ok: '✓' }, dif = function (a, b) { return a != null && b != null && Math.abs(a - b) > 1; };
     var d = function (s) { return s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US') : ''; };
@@ -871,7 +899,7 @@
       : '<p class="pp-note">No schedule of values lines could be read from this PDF.</p>';
     el._summary = 'Pay app check - ' + num + ' ' + (who ? who + ' ' : '') + '- Pay App #' + (R.payRequest || '?') + ', period ending ' + d(R.periodEnding) + '\n' + F.map(function (x) { return '- ' + x.t; }).join('\n');
     el.innerHTML = '<div class="pp-win" role="dialog" aria-modal="true" aria-label="Pay app check">' +
-      '<div class="pp-bar"><div><div class="pp-brand"><span class="pp-sq" aria-hidden="true"></span>BAILEY-HARRIS CONSTRUCTION</div><div class="pp-sub">Uploaded for the sub · ' + esc(who) + ' · period ending <b>' + esc(d(R.periodEnding) || '?') + '</b> · ' + esc(X.file) + '</div></div>' +
+      '<div class="pp-bar"><div><div class="pp-brand"><span class="pp-sq" aria-hidden="true"></span>BAILEY-HARRIS CONSTRUCTION</div><div class="pp-sub">' + (X.row ? 'PM review · ' + esc(X.row.f.Status || '') : 'Uploaded for the sub') + ' · ' + esc(who) + ' · period ending <b>' + esc(d(R.periodEnding) || '?') + '</b> · ' + esc(X.file) + '</div></div>' +
       '<div class="pp-acts"><button class="pp-btn" data-copychk>Copy findings</button><button class="pp-btn" data-closechk aria-label="Close">Close ✕</button></div></div>' +
       '<div class="pp-body"><div class="pp-card">' +
       '<div class="pp-kick">ATTACHMENT G · APPLICATION FOR PAYMENT · PAY APP #' + esc(R.payRequest || '?') + '</div>' +
@@ -892,10 +920,12 @@
           fr('Waiver attached', F.waiver ? F.waiverAmt : null, F.waiver ? (F.waiverAmt == null ? 'Final waiver attached, no amount filled in' : (Math.abs(F.waiverAmt - F.full) > 1 ? 'Does not match' : 'Matches')) : 'None yet: the PM can ask for one now or later', !F.waiver || F.waiverAmt == null || Math.abs(F.waiverAmt - F.full) > 1) +
           '</tbody></table>'; })(R._final) : '') +
       '<details class="hub-chk-more"><summary>Pay app arithmetic (' + R.checks.filter(function (x) { return x.ok; }).length + ' of ' + R.checks.length + ' pass)</summary><ul class="hub-findings">' + R.checks.map(function (x) { return '<li class="' + (x.ok ? 'ok' : 'bad') + '"><span aria-hidden="true">' + (x.ok ? '✓' : '✗') + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></details>' +
-      '<p class="pp-foot">Read from the PDF in your browser: nothing is saved or sent. CE as of ' + esc(String(A.ceAsOf || '?').slice(0, 10)) + '; Procore from the commitments pull ' + esc(String(A.cmAsOf || '?').slice(0, 16).replace('T', ' ')) + '. If a figure looks wrong, check it against the PDF.</p>' +
+      (X.row ? reviewFoot(X.row) : '') + (R.notes && R.notes.length ? '<p class="mut small">' + esc(R.notes.join(' ')) + '</p>' : '') +
+      '<p class="pp-foot">' + (X.row ? 'Figures read from the pay app on file.' : 'Read from the PDF in your browser: nothing is saved or sent.') + ' CE as of ' + esc(String(A.ceAsOf || '?').slice(0, 10)) + '; Procore from the commitments pull ' + esc(String(A.cmAsOf || '?').slice(0, 16).replace('T', ' ')) + '. If a figure looks wrong, check it against the PDF.</p>' +
       '</div></div></div>';
     var cl = el.querySelector('[data-closechk]'); if (cl) cl.focus();
   }
+
   /* drop a PDF anywhere on the Pay apps tab */
   document.addEventListener('dragover', function (e) { if (e.target.closest && e.target.closest('#v-pay') && e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) { e.preventDefault(); } });
   document.addEventListener('drop', function (e) { var v = e.target.closest && e.target.closest('#v-pay'); if (!v || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) return; e.preventDefault(); checkPdf(e.dataTransfer.files[0]); });
