@@ -889,10 +889,13 @@
     }
     /* last pay app (bills 100% of the Procore contract): the final retainage the waiver should list, and whether CE held it right */
     R._final = null;
-    if (pc && P && P.adj != null && c.completedToDate != null && c.completedToDate >= P.adj - 1 && /throughout/i.test(P.rule || '')) {
+    /* last pay app: billed to date reaches the Procore contract. Change orders Procore has no record of are left out first,
+       so a pay app at 100% with an unentered CO (Kone 40425AU010 PR7, CO#4 deduct) still counts as the last one (1 Dec 2026) */
+    var xuF = nn(row.f._UnknownCOs) || 0;
+    if (pc && P && P.adj != null && c.completedToDate != null && r2(c.completedToDate - xuF) >= P.adj - 1 && /throughout/i.test(P.rule || '')) {
       var rt = Number(pc.retainage_percent) / 100, full = r2(P.adj * rt), prior = C ? r2((C.ctd || 0) * rt) : null, held = C ? r2(C.ret || 0) : null;
       R._final = { rate: pc.retainage_percent, contract: P.adj, full: full, priorBilled: C ? C.ctd : null, priorShould: prior, priorHeld: held, short: held != null ? r2(prior - held) : null, thisHold: held != null ? r2(full - held) : null, waiver: R.finalWaiver, waiverAmt: R.waiverAmount };
-      add(R.finalWaiver && (R.waiverAmount == null || dif(R.waiverAmount, full)) ? 'warn' : 'info', 'This pay app bills 100% of the contract. Final retainage is ' + money(full) + ' (' + pc.retainage_percent + '% of the ' + money(P.adj) + ' contract), paid at closeout; it does not change this pay app.' +
+      add(R.finalWaiver && (R.waiverAmount == null || dif(R.waiverAmount, full)) ? 'warn' : 'info', 'This pay app bills 100% of the contract' + (xuF ? ' (leaving out the change order(s) Procore does not have)' : '') + '. Final retainage is ' + money(full) + ' (' + pc.retainage_percent + '% of the ' + money(P.adj) + ' contract), paid at closeout; it does not change this pay app.' +
         (R.finalWaiver ? (R.waiverAmount == null ? ' A conditional final lien waiver is attached but lists no amount: it should say ' + money(full) + '.' : dif(R.waiverAmount, full) ? ' The waiver attached says ' + money(R.waiverAmount) + '; it should say ' + money(full) + '.' : ' The waiver attached matches.') : ' No final lien waiver yet: you can ask the sub for a conditional final waiver for ' + money(full) + ' now or later.') +
         (held != null && Math.abs(prior - held) > 1 ? ' CE held ' + money(held) + ' through ' + (C.lastPr || 'its last invoice') + '; ' + pc.retainage_percent + '% of the ' + money(C.ctd) + ' billed is ' + money(prior) + ', so this pay app holds ' + money(r2(full - held)) + ' to bring CE to ' + money(full) + '.' : ''));
     }
