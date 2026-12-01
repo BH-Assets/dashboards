@@ -10,7 +10,8 @@
     var v = Number(s.replace(/[^\d.]/g, '')); if (isNaN(v)) return null; return neg ? -v : v;
   };
   var r2 = function (v) { return Math.round(Number(v || 0) * 100) / 100; };
-  var moneyOf = function (t) { return (String(t).match(MONEY) || []).filter(function (m) { return /\d/.test(m); }).map(num); };
+  /* accounting format writes zero as "$ -" (Excel); count it as 0.00 so a row keeps all five columns (1 Dec 2026) */
+  var moneyOf = function (t) { return (String(t).replace(/\$\s*-(?=\s|$)/g, '$ 0.00').match(MONEY) || []).filter(function (m) { return /\d/.test(m); }).map(num); };
   var lastMoney = function (t) { var a = moneyOf(t); return a.length ? a[a.length - 1] : null; };
 
   async function lines(pdfjsLib, bytes) {
@@ -78,10 +79,12 @@
       if (/^TOTAL\b/i.test(t) || /TOTAL\s+CONTRACT\s+AMOUNT|^GRAND\s+TOTAL/i.test(t)) { var a = moneyOf(t.replace(/\d+(\.\d+)?\s*%/g, '')); if (a.length >= 5 && !R.sovTotal) R.sovTotal = { scheduled: a[0], previous: a[1], thisPeriod: a[2], stored: a[3], toDate: a[4] }; return; }
       var m = t.match(/^(\d{1,3})\s+(.*)$/); if (!m) return;
       var rest = m[2], pct = (rest.match(/(-?\d+(?:\.\d+)?)\s*%\s*$/) || [])[1];
-      var body = rest.replace(/(-?\d+(?:\.\d+)?)\s*%\s*$/, '').trim(), amts = moneyOf(body);
+      var body = rest.replace(/(-?\d+(?:\.\d+)?)\s*%\s*$/, '').replace(/#DIV\/0!\s*$/i, '').replace(/\$\s*-(?=\s|$)/g, '$ 0.00').trim(), amts = moneyOf(body);
       if (amts.length < 5) return;
       var five = amts.slice(-5), firstAmt = body.search(MONEY); MONEY.lastIndex = 0;
       var desc = body.slice(0, body.indexOf(String(body.match(MONEY)[0]))).trim();
+      desc = desc.replace(/[\s$(]+$/, '').trim();
+      if (!desc && five.every(function (v) { return !v; })) return;   // an unused numbered row ("4  $ -  $ - ... #DIV/0!")
       R.sov.push({ item: Number(m[1]), desc: desc, scheduled: five[0], previous: five[1], thisPeriod: five[2], stored: five[3], toDate: five[4], pct: pct != null ? Number(pct) : null });
     });
     arith(R);
@@ -116,6 +119,6 @@
   }
   var fmt = function (v) { return v == null ? '—' : (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
-  var api = { lines: lines, parse: parse, fromFigures: fromFigures, _num: num, _money: moneyOf };
+  var api = { lines: lines, parse: parse, fromFigures: fromFigures, arith: arith, _num: num, _money: moneyOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BHPayRead = api;
 })(this);

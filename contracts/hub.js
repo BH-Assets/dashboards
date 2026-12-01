@@ -785,6 +785,7 @@
     else if (t.id === 'em-save-job') saveJob(); else if (t.id === 'em-test') sendTest(); else if (t.id === 'pay-refresh') loadPay(true);
     else if (t.id === 'pay-upload') { var fi = $('#pay-file'); if (fi) { fi.value = ''; fi.click(); } }
     else if (t.hasAttribute && t.hasAttribute('data-closechk')) { H.check = null; H.sel = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } }
+    else if (t.dataset && t.dataset.soved) sovEdAction(t.dataset.soved, t.dataset.i);
     else if (t.hasAttribute && t.hasAttribute('data-exportg')) exportG();
     else if (t.hasAttribute && t.hasAttribute('data-exportw')) exportWaiver();
     else if (t.hasAttribute && t.hasAttribute('data-copychk')) { var ck2 = $('#pay-check'); if (ck2 && ck2._summary && navigator.clipboard) navigator.clipboard.writeText(ck2._summary).then(function () { t.textContent = 'Copied'; setTimeout(function () { t.textContent = 'Copy findings'; }, 1500); }); }
@@ -872,6 +873,85 @@
     return out;
   }
   /* the window looks like the sub's portal page: contract tiles, schedule of values, Attachment G - with CE and Procore beside the pay app */
+  /* ---------------- SOV by hand (1 Dec 2026) ----------------
+     When the PDF's schedule of values can't be read (a scan, an odd layout) - or was read wrong - the lines can be typed
+     or pasted from Excel here. They replace the read lines for this check and for Export Attachment G. Nothing is saved. */
+  var SOV_COLS = [['desc', 'Description of work'], ['scheduled', 'Scheduled value'], ['previous', 'From previous application'], ['thisPeriod', 'This period'], ['stored', 'Stored materials']];
+  var edNum = function (v) { v = String(v == null ? '' : v).trim(); if (!v || /^[-–—$\s]+$/.test(v)) return 0; var n = BHPayRead._num(v); return n == null ? 0 : n; };
+  function sovSeed(X, pc) {
+    if (X.R.sov.length) return X.R.sov.map(function (l) { return { desc: l.desc, scheduled: l.scheduled, previous: l.previous, thisPeriod: l.thisPeriod, stored: l.stored }; });
+    /* start from the Procore commitment's lines and approved change orders: descriptions and scheduled values only */
+    var out = ((pc && pc.codes) || []).filter(function (x) { return Number(x.amount); }).map(function (x) { return { desc: x.name || x.code || '', scheduled: Number(x.amount) || 0, previous: 0, thisPeriod: 0, stored: 0 }; });
+    ((pc && pc.change_orders) || []).filter(function (x) { return /approved/i.test(x.state || x.status || '') && Number(x.amount); }).forEach(function (x) { out.push({ desc: 'CO #' + x.number + ' ' + String(x.title || '').slice(0, 40), scheduled: Number(x.amount) || 0, previous: 0, thisPeriod: 0, stored: 0 }); });
+    return out.length ? out : [{ desc: '', scheduled: 0, previous: 0, thisPeriod: 0, stored: 0 }];
+  }
+  function sovEditor(X, pc) {
+    if (!X.ed) X.ed = sovSeed(X, pc);
+    var v = function (n) { return n ? String(n) : ''; }, tot = { scheduled: 0, previous: 0, thisPeriod: 0, stored: 0 };
+    X.ed.forEach(function (l) { Object.keys(tot).forEach(function (k) { tot[k] = r2(tot[k] + (Number(l[k]) || 0)); }); });
+    var seeded = !X.R.sov.length && ((pc && pc.codes) || []).length;
+    return '<div class="pp-sovedit">' +
+      '<p class="pp-note">' + (X.R.sov.length ? 'Edit the lines read from the PDF.' : 'The schedule of values could not be read from this PDF. Type the lines from the pay app, or paste them from Excel.' + (seeded ? ' Descriptions and scheduled values start from the Procore commitment; check them against the pay app.' : '')) + '</p>' +
+      '<table class="pp-sov"><thead><tr><th>#</th>' + SOV_COLS.map(function (c) { return '<th' + (c[0] === 'desc' ? '' : ' class="num"') + '>' + c[1] + '</th>'; }).join('') + '<th class="num">To date</th><th></th></tr></thead><tbody>' +
+      X.ed.map(function (l, i) { return '<tr data-edrow="' + i + '"><td>' + (i + 1) + '</td>' + SOV_COLS.map(function (c) { return '<td' + (c[0] === 'desc' ? '' : ' class="num"') + '><input class="pp-in' + (c[0] === 'desc' ? '' : ' num') + '" data-k="' + c[0] + '" value="' + esc(c[0] === 'desc' ? l.desc || '' : v(l[c[0]])) + '"' + (c[0] === 'desc' ? '' : ' inputmode="decimal" placeholder="0.00"') + ' aria-label="Line ' + (i + 1) + ' ' + c[1] + '"></td>'; }).join('') +
+        '<td class="num">' + money(r2((Number(l.previous) || 0) + (Number(l.thisPeriod) || 0) + (Number(l.stored) || 0))) + '</td><td><button class="pp-x" data-soved="del" data-i="' + i + '" title="Remove line" aria-label="Remove line ' + (i + 1) + '">✕</button></td></tr>'; }).join('') +
+      '<tr class="tot"><td></td><td>Totals</td><td class="num">' + money(tot.scheduled) + '</td><td class="num">' + money(tot.previous) + '</td><td class="num">' + money(tot.thisPeriod) + '</td><td class="num">' + money(tot.stored) + '</td><td class="num">' + money(r2(tot.previous + tot.thisPeriod + tot.stored)) + '</td><td></td></tr></tbody></table>' +
+      '<div class="pp-edacts"><button class="pp-btn pp-btn-sm" data-soved="add">+ Add line</button><button class="pp-btn pp-btn-sm" data-soved="paste">Paste from Excel</button>' +
+      '<span class="pp-sp"></span>' + (X.R.sov.length ? '<button class="pp-btn pp-btn-sm" data-soved="cancel">Cancel</button>' : '') + '<button class="pp-btn pp-btn-sm pp-btn-go" data-soved="apply">Use these lines</button></div>' +
+      (X.paste ? '<div class="pp-paste"><label>Copy the SOV rows in Excel (description and the amount columns, in pay app order: scheduled, previous, this period, stored) and paste them here. An item no. column, a to-date column and a % column are fine; a total row is skipped.<textarea id="pp-paste" rows="5"></textarea></label><div class="pp-edacts"><button class="pp-btn pp-btn-sm" data-soved="pastecancel">Cancel</button><button class="pp-btn pp-btn-sm pp-btn-go" data-soved="pasteok">Replace lines with pasted rows</button></div></div>' : '') +
+      '</div>';
+  }
+  /* rows pasted from Excel (tab separated) or a PDF copy (2+ spaces): text cell = description; amounts in pay app order */
+  function sovPaste(txt) {
+    var isAmt = function (s) { return /^\s*\(?-?\s*\$?\s*\(?-?\s*([\d,]*\.?\d+|-)\s*\)?\s*$/.test(s); };
+    return String(txt || '').split(/\r?\n/).map(function (ln) {
+      if (!ln.trim() || /\btotal\b/i.test(ln)) return null;
+      /* Excel keeps a blank cell as an empty column, so a blank amount stays in its place as 0 */
+      var tab = ln.indexOf('\t') >= 0;
+      var cells = (tab ? ln.split('\t') : ln.split(/\s{2,}/)).map(function (s) { return s.trim(); }).filter(function (s) { return !/%$|#DIV\/0!/i.test(s) && !/^\$$/.test(s) && (tab || s !== ''); });
+      var desc = '', amts = [], lead = true;
+      cells.forEach(function (s) {
+        if (lead) { if (s === '') return; lead = false; if (/^\d{1,3}$/.test(s) && cells.length > 2) { lead = 'item'; return; } }
+        if (lead === 'item' && s === '' && !desc && !amts.length) { lead = false; desc = ' '; return; }   // blank description column
+        lead = false;
+        if (!amts.length && !isAmt(s) && s !== '') { desc = (desc.trim() ? desc.trim() + ' ' : '') + s; return; }
+        if (!amts.length && s === '' && !desc) return;
+        amts.push(edNum(s));
+      });
+      desc = desc.trim();
+      if (!amts.length) return null;
+      if (!desc && amts.every(function (n) { return !n; })) return null;
+      return { desc: desc, scheduled: amts[0] || 0, previous: amts[1] || 0, thisPeriod: amts[2] || 0, stored: amts[3] || 0 };
+    }).filter(Boolean);
+  }
+  function sovEdRead(X) {
+    document.querySelectorAll('#pay-check [data-edrow]').forEach(function (tr) {
+      var l = X.ed[+tr.dataset.edrow]; if (!l) return;
+      tr.querySelectorAll('input[data-k]').forEach(function (inp) { l[inp.dataset.k] = inp.dataset.k === 'desc' ? inp.value.trim() : edNum(inp.value); });
+    });
+  }
+  function sovEdAction(act, i) {
+    var X = H.check; if (!X) return;
+    if (X.ed) sovEdRead(X);
+    if (act === 'edit') { X.ed = null; X.ed = sovSeed(X, null); }
+    else if (act === 'add') X.ed.push({ desc: '', scheduled: 0, previous: 0, thisPeriod: 0, stored: 0 });
+    else if (act === 'del') { X.ed.splice(+i, 1); if (!X.ed.length) X.ed.push({ desc: '', scheduled: 0, previous: 0, thisPeriod: 0, stored: 0 }); }
+    else if (act === 'paste') X.paste = true;
+    else if (act === 'pastecancel') X.paste = false;
+    else if (act === 'pasteok') { var rows = sovPaste(($('#pp-paste') || {}).value); if (!rows.length) { D().msg('No rows with amounts found in what was pasted.', true); return; } X.ed = rows; X.paste = false; }
+    else if (act === 'cancel') { X.ed = null; X.paste = false; }
+    else if (act === 'apply') {
+      var L = X.ed.filter(function (l) { return l.desc || l.scheduled || l.previous || l.thisPeriod || l.stored; });
+      if (!L.length) { D().msg('Enter at least one line.', true); return; }
+      var R = X.R;
+      R.sov = L.map(function (l, k) { var td = r2((l.previous || 0) + (l.thisPeriod || 0) + (l.stored || 0)); return { item: k + 1, desc: l.desc, scheduled: l.scheduled || 0, previous: l.previous || 0, thisPeriod: l.thisPeriod || 0, stored: l.stored || 0, toDate: td, pct: l.scheduled ? r2(td / l.scheduled * 100) : null }; });
+      R._manualSov = true; R.sovTotal = null; R.sovSum = null; R.notes = (R.notes || []).filter(function (n) { return !/schedule of values/i.test(n); });
+      BHPayRead.arith(R); X.ed = null; X.paste = false;
+    }
+    var ov = $('#pay-check'), sc = ov ? ov.scrollTop : 0; renderCheck(); if (ov) ov.scrollTop = sc;
+    if (act === 'paste') { var ta = $('#pp-paste'); if (ta) ta.focus(); }
+  }
+
   function renderCheck() {
     var el = $('#pay-check'), X = H.check; if (!el || !X) return;
     var R = X.R, c = R.cover, num = String(R.subcontract || R.project || '').trim().toUpperCase(), A = H.apd || { cm: {}, ce: {} }, pc = A.cm[num], ce = A.ce[num];
@@ -898,7 +978,9 @@
       R.sov.map(function (l) { return '<tr' + (overLine(l) ? ' class="off"' : '') + '><td>' + (/^CO\b|CO\s*#/i.test(l.desc) ? '<b>CO</b>' : l.item) + '</td><td>' + esc(l.desc) + '</td><td class="num">' + money(l.scheduled) + '</td><td class="num">' + money(l.previous) + '</td><td class="num">' + (l.thisPeriod ? money(l.thisPeriod) : '<span class="mut">—</span>') + '</td><td class="num">' + (l.stored ? money(l.stored) : '<span class="mut">—</span>') + '</td><td class="num">' + money(l.toDate) + '</td><td class="num">' + (l.pct != null ? Math.round(l.pct) + '%' : '') + '</td></tr>'; }).join('') +
       '<tr class="tot"><td></td><td>Totals</td><td class="num">' + money(S.scheduled) + '</td><td class="num">' + money(S.previous) + '</td><td class="num">' + money(S.thisPeriod) + '</td><td class="num">' + money(S.stored) + '</td><td class="num">' + money(S.toDate) + '</td><td class="num">' + (S.scheduled ? Math.round(S.toDate / S.scheduled * 100) + '%' : '') + '</td></tr></tbody></table>' +
       (C.ctd != null ? '<p class="pp-note' + (dif(S.previous, C.ctd) ? ' off' : '') + '">"From previous application" totals ' + money(S.previous) + '; CE has ' + money(C.ctd) + ' billed through ' + esc(C.lastPr || 'its last invoice') + '.</p>' : '')
-      : '<p class="pp-note">No schedule of values lines could be read from this PDF.</p>';
+      : '';
+    if (X.ed || !R.sov.length) sov = sovEditor(X, pc);
+    else sov += '<p class="pp-note"><button class="pp-btn pp-btn-sm" data-soved="edit">Edit lines</button>' + (R._manualSov ? ' <span class="mut">Entered by hand.</span>' : '') + '</p>';
     el._summary = 'Pay app check - ' + num + ' ' + (who ? who + ' ' : '') + '- Pay App #' + (R.payRequest || '?') + ', period ending ' + d(R.periodEnding) + '\n' + F.map(function (x) { return '- ' + x.t; }).join('\n');
     el.innerHTML = '<div class="pp-win" role="dialog" aria-modal="true" aria-label="Pay app check">' +
       '<div class="pp-bar"><div><div class="pp-brand"><span class="pp-sq" aria-hidden="true"></span>BAILEY-HARRIS CONSTRUCTION</div><div class="pp-sub">' + (X.row ? 'PM review · ' + esc(X.row.f.Status || '') : 'Uploaded for the sub') + ' · ' + esc(who) + ' · period ending <b>' + esc(d(R.periodEnding) || '?') + '</b> · ' + esc(X.file) + '</div></div>' +
@@ -911,7 +993,7 @@
       '<h3 class="pp-sec">1 · Contract <span>· as submitted, with BH\'s records beside it</span></h3>' +
       '<div class="pp-tiles">' + tile('1 · Original contract', c.original, [['CE', C.orig], ['Procore', P.orig]]) + tile('2 · Approved change orders', c.changeOrders, [['CE', C.cos], ['Procore', P.cos]], 'approved by ' + d(R.periodEnding)) +
         tile('3 · Adjusted contract', c.adjusted, [['CE', C.adj], ['Procore', P.adj]]) + tile('9 · Previous approved applications', c.previous, [['CE', C.prev]], C.lastPr ? 'certified through ' + C.lastPr : '') + '</div>' + coLines +
-      '<h3 class="pp-sec">2 · Schedule of values <span>· read from the PDF</span></h3>' + sov +
+      '<h3 class="pp-sec">2 · Schedule of values <span>· ' + (R._manualSov ? 'entered by hand' : R.sov.length ? 'read from the PDF' : 'could not be read from the PDF') + '</span></h3>' + sov +
       '<h3 class="pp-sec">3 · Attachment G <span>· pay app, CE and Procore</span></h3>' + compareTable(row, K, false) +
       (R._final ? (function (F) { var fr = function (l, v, n, off) { return '<tr' + (off ? ' class="off"' : '') + '><td>' + esc(l) + (n ? '<div class="mut small">' + esc(n) + '</div>' : '') + '</td><td class="num">' + (v == null ? '—' : money(v)) + '</td></tr>'; };
         return '<h3 class="pp-sec">4 · Final retainage <span>· last pay app: what the final lien waiver should list</span></h3><table class="pp-sov pp-final"><tbody>' +
