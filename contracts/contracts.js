@@ -196,20 +196,9 @@
       }
     } catch (e) { msg('Could not load from Procore: ' + e.message, true); return; }
     var sel = $('#job');
-    fillJobs('');
+    sel.innerHTML = '<option value="">Pick a job</option>' + S.projects.map(function (p) { return '<option value="' + p.id + '">' + esc(jobLabel(p)) + '</option>'; }).join('');
     sel.disabled = false;
-    /* job search (1 Dec 2026): typing narrows the list by job number or name ("GL" finds GL Pack); Enter picks the first match */
-    var q = $('#job-q');
-    if (q) {
-      q.disabled = false;
-      q.oninput = function () { fillJobs(q.value); };
-      q.onkeydown = function (e) {
-        if (e.key === 'Escape') { q.value = ''; fillJobs(''); return; }
-        if (e.key !== 'Enter') return;
-        e.preventDefault(); var first = jobMatches(q.value)[0];
-        if (first && String(first.id) !== sel.value) { sel.value = String(first.id); pickJob(); }
-      };
-    }
+    jobCombo();
     var last = null; try { last = localStorage.getItem('bh.contracts.job'); } catch (_) {}
     if (last && S.projects.some(function (p) { return String(p.id) === last; })) { sel.value = last; await pickJob(); }
     sel.onchange = pickJob;
@@ -221,17 +210,41 @@
     var words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
     return S.projects.filter(function (p) { var t = jobLabel(p).toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
   }
-  function fillJobs(text) {
-    var sel = $('#job'), cur = sel.value, list = jobMatches(text);
-    var keep = cur && !list.some(function (p) { return String(p.id) === cur; }) ? S.projects.find(function (p) { return String(p.id) === cur; }) : null;   // the job you are on stays in the list
-    if (keep) list = [keep].concat(list);
-    sel.innerHTML = '<option value="">' + (text ? (list.length - (keep ? 1 : 0)) + ' match' + (list.length - (keep ? 1 : 0) === 1 ? '' : 'es') + ' for "' + esc(text) + '"' : 'Pick a job') + '</option>' +
-      list.map(function (p) { return '<option value="' + p.id + '">' + esc(jobLabel(p)) + '</option>'; }).join('');
-    sel.value = cur || '';
+  /* the Job picker is a searchable dropdown (1 Dec 2026): click it and type - "GL" narrows the list to GL Pack, by job number or
+     name, every word must match. Arrow keys move, Enter or a click picks, Escape closes. The hidden <select id="job"> stays the
+     source of truth, so everything that reads or sets it keeps working. */
+  function jobCombo() {
+    var q = $('#job-q'), ul = $('#job-list'), sel = $('#job'), act = -1, shown = [];
+    if (!q || !ul) return;
+    q.disabled = false; q.value = S.project ? jobLabel(S.project) : '';
+    var cur = function () { return S.project ? jobLabel(S.project) : ''; };
+    var close = function () { ul.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); act = -1; q.value = cur(); q.placeholder = 'Search jobs'; };
+    var open = function () { q.value = ''; q.placeholder = cur() || 'Type to search jobs'; act = -1; draw(''); };
+    var draw = function (text) {
+      shown = jobMatches(text);
+      ul.innerHTML = shown.length ? shown.map(function (p, i) { return '<li role="option" id="job-opt-' + i + '" data-job="' + p.id + '" class="' + (i === act ? 'act ' : '') + (S.project && String(S.project.id) === String(p.id) ? 'cur' : '') + '" aria-selected="' + (i === act) + '">' + esc(jobLabel(p)) + '</li>'; }).join('')
+        : '<li class="none">No jobs match "' + esc(text) + '"</li>';
+      ul.hidden = false; q.setAttribute('aria-expanded', 'true');
+      if (act >= 0) { q.setAttribute('aria-activedescendant', 'job-opt-' + act); var el = $('#job-opt-' + act); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); } else q.removeAttribute('aria-activedescendant');
+    };
+    var pick = function (id) { if (id && String(id) !== sel.value) { sel.value = String(id); pickJob(); } close(); q.blur(); };
+    q.onfocus = open;
+    q.onclick = function () { if (ul.hidden) open(); };
+    q.oninput = function () { act = jobMatches(q.value).length ? 0 : -1; draw(q.value); };
+    q.onkeydown = function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (ul.hidden) open(); act = Math.min(shown.length - 1, act + 1); draw(q.value); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); act = Math.max(0, act - 1); draw(q.value); }
+      else if (e.key === 'Enter') { e.preventDefault(); var p = shown[act >= 0 ? act : 0]; if (p && !ul.hidden) pick(p.id); }
+      else if (e.key === 'Escape') { close(); q.blur(); }
+      else if (e.key === 'Tab') close();
+    };
+    ul.onmousedown = function (e) { var li = e.target.closest && e.target.closest('li[data-job]'); if (li) { e.preventDefault(); pick(li.dataset.job); } };
+    q.onblur = function () { setTimeout(function () { if (document.activeElement !== q) close(); }, 120); };
   }
   async function pickJob() {
     var id = $('#job').value; msg('');
     S.project = S.projects.find(function (p) { return String(p.id) === id; }) || null;
+    var jq = $('#job-q'); if (jq && document.activeElement !== jq) jq.value = S.project ? jobLabel(S.project) : '';
     try { localStorage.setItem('bh.contracts.job', id); } catch (_) {}
     S.proposals = {}; S.docs = []; S.rows = []; S.ref = null;
     var lg = $('#cm-log'); if (lg) { lg.textContent = ''; lg.hidden = true; }   // the create log belongs to the job it ran on (1 Dec 2026)

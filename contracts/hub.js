@@ -752,7 +752,7 @@
       H.pending = { id: String(id), period: f.BillingPeriod || null }; H.pendingId = null;
       if (location.hash.indexOf('#pay') !== 0 || /item/.test(location.hash)) history.replaceState(null, '', '#pay');
       var nav = document.querySelector('[data-view="pay"]'); if (nav && H.view !== 'pay') nav.click();
-      var sel = $('#job'), jq = $('#job-q'); if (jq && jq.value) { jq.value = ''; jq.dispatchEvent(new Event('input')); }   // a search can hide the job
+      var sel = $('#job');
       if (!S.project || String(S.project.id) !== String(pj.id)) { sel.value = String(pj.id); if (sel.onchange) await sel.onchange(); }
       else await loadPay(true);
       var top = $('#pay-when'); if (top && top.scrollIntoView) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -785,6 +785,8 @@
     else if (t.id === 'em-save-job') saveJob(); else if (t.id === 'em-test') sendTest(); else if (t.id === 'pay-refresh') loadPay(true);
     else if (t.id === 'pay-upload') { var fi = $('#pay-file'); if (fi) { fi.value = ''; fi.click(); } }
     else if (t.hasAttribute && t.hasAttribute('data-closechk')) { H.check = null; H.sel = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } }
+    else if (t.hasAttribute && t.hasAttribute('data-exportg')) exportG();
+    else if (t.hasAttribute && t.hasAttribute('data-exportw')) exportWaiver();
     else if (t.hasAttribute && t.hasAttribute('data-copychk')) { var ck2 = $('#pay-check'); if (ck2 && ck2._summary && navigator.clipboard) navigator.clipboard.writeText(ck2._summary).then(function () { t.textContent = 'Copied'; setTimeout(function () { t.textContent = 'Copy findings'; }, 1500); }); }
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && H.check) { H.check = null; H.sel = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } return; } if (e.target.closest && e.target.closest('a.hub-pclink')) return; var br = e.target.closest && e.target.closest('.hub-buyrow'); if (br && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleBuy(br.dataset.key); } });
@@ -900,7 +902,7 @@
     el._summary = 'Pay app check - ' + num + ' ' + (who ? who + ' ' : '') + '- Pay App #' + (R.payRequest || '?') + ', period ending ' + d(R.periodEnding) + '\n' + F.map(function (x) { return '- ' + x.t; }).join('\n');
     el.innerHTML = '<div class="pp-win" role="dialog" aria-modal="true" aria-label="Pay app check">' +
       '<div class="pp-bar"><div><div class="pp-brand"><span class="pp-sq" aria-hidden="true"></span>BAILEY-HARRIS CONSTRUCTION</div><div class="pp-sub">' + (X.row ? 'PM review · ' + esc(X.row.f.Status || '') : 'Uploaded for the sub') + ' · ' + esc(who) + ' · period ending <b>' + esc(d(R.periodEnding) || '?') + '</b> · ' + esc(X.file) + '</div></div>' +
-      '<div class="pp-acts"><button class="pp-btn" data-copychk>Copy findings</button><button class="pp-btn" data-closechk aria-label="Close">Close ✕</button></div></div>' +
+      '<div class="pp-acts">' + (R._final ? '<button class="pp-btn" data-exportw title="Download BH\'s conditional final lien waiver, filled in for the final retainage">Export final lien waiver</button>' : '') + '<button class="pp-btn" data-exportg title="Download BH\'s Excel Attachment G for this subcontract, filled with BH\'s figures (Procore contract and change orders, CE previous payments) and this pay app\'s schedule of values">Export Attachment G</button><button class="pp-btn" data-copychk>Copy findings</button><button class="pp-btn" data-closechk aria-label="Close">Close ✕</button></div></div>' +
       '<div class="pp-body"><div class="pp-card">' +
       '<div class="pp-kick">ATTACHMENT G · APPLICATION FOR PAYMENT · PAY APP #' + esc(R.payRequest || '?') + '</div>' +
       '<h2 class="pp-h">' + esc((jobNo ? jobNo + ' ' : '') + jobName) + '</h2>' +
@@ -916,7 +918,7 @@
           fr('Procore contract', F.contract) + fr('Retainage at ' + F.rate + '% (Procore)', F.full, 'What CE should hold after this pay app, and the final waiver amount') +
           (F.priorHeld != null ? fr('CE held through the last pay app', F.priorHeld, Math.abs(F.short) <= 1 ? 'Matches Procore: ' + F.rate + '% of ' + money(F.priorBilled) + ' billed' : '') +
             (Math.abs(F.short) > 1 ? fr('Should have been held (' + F.rate + '% of ' + money(F.priorBilled) + ' billed)', F.priorShould, F.short > 1 ? 'Short ' + money(F.short) + ': retainage paid early' : 'Over ' + money(-F.short) + ': more retainage held than the rate', true) + fr('This pay app holds', F.thisHold, 'Brings CE to ' + money(F.full)) : '') : '') +
-          '<tr class="tot"><td>Final lien waiver amount</td><td class="num">' + money(F.full) + '</td></tr>' +
+          '<tr class="tot"><td>Final lien waiver amount <button class="bh-btn-outline small" data-exportw style="margin-left:10px">Export final lien waiver</button></td><td class="num">' + money(F.full) + '</td></tr>' +
           fr('Waiver attached', F.waiver ? F.waiverAmt : null, F.waiver ? (F.waiverAmt == null ? 'Final waiver attached, no amount filled in' : (Math.abs(F.waiverAmt - F.full) > 1 ? 'Does not match' : 'Matches')) : 'None yet: the PM can ask for one now or later', !F.waiver || F.waiverAmt == null || Math.abs(F.waiverAmt - F.full) > 1) +
           '</tbody></table>'; })(R._final) : '') +
       '<details class="hub-chk-more"><summary>Pay app arithmetic (' + R.checks.filter(function (x) { return x.ok; }).length + ' of ' + R.checks.length + ' pass)</summary><ul class="hub-findings">' + R.checks.map(function (x) { return '<li class="' + (x.ok ? 'ok' : 'bad') + '"><span aria-hidden="true">' + (x.ok ? '✓' : '✗') + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></details>' +
@@ -926,6 +928,79 @@
     var cl = el.querySelector('[data-closechk]'); if (cl) cl.focus();
   }
 
+
+  /* Export Attachment G (1 Dec 2026): BH's Excel template from the Operations commitments folder, picked by the subcontract's
+     retainage, filled as is with BH's figures - Procore contract and COs approved by the period end, CE previous payments, the
+     pay app's schedule of values. The template's own formulas do retainage and balance due. Nothing is saved or sent. */
+  var OPS_G = null;
+  async function opsTemplate(name, dir) {
+    var G = D().G, host = 'baileyharris.sharepoint.com';
+    if (!OPS_G) { var s = await G('/sites/' + host + ':/sites/Operations?$select=id'), d = await G('/sites/' + s.id + '/drives?$select=id,name');
+      OPS_G = ((d.value || []).find(function (x) { return x.name === 'Documents'; }) || d.value[0]).id; }
+    var r = await G('/drives/' + OPS_G + '/root:/' + encPath((dir || '03 Forms and Templates/Contract Documents/Commitments') + '/' + name) + ':/content', true);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  async function exportG() {
+    var X = H.check; if (!X || H.busy) return;
+    var R = X.R, c = R.cover, num = String(R.subcontract || '').trim().toUpperCase(), A = H.apd || { cm: {}, ce: {} }, pc = A.cm[num], ce = A.ce[num];
+    var btn = $('[data-exportg]');
+    try {
+      if (!pc) throw new Error('Subcontract ' + (num || '?') + ' is not in the Procore commitments pull, so its retainage and contract are unknown.');
+      var pct = Number(pc.retainage_percent), thru = /50/.test(pc.retainage_duration || '') && /thru|through/i.test(pc.retainage_duration || '');
+      if ([5, 10].indexOf(pct) < 0) throw new Error('No Attachment G template for ' + (isNaN(pct) ? 'no' : pct + '%') + ' retainage (templates: 5% and 10%, throughout or thru 50%).');
+      H.busy = true; if (btn) { btn.disabled = true; btn.textContent = 'Building…'; }
+      var tplName = 'Attachment G - Subs Pay App - ' + pct + (thru ? ' thru 50' : '') + '.xlsx';
+      var K = compare(X.row || { id: 'upload', f: { Subcontract: num, PayRequest: R.payRequest, PeriodEnding: R.periodEnding, CompletedToDate: c.completedToDate, BalanceDue: c.balanceDue } });
+      var per = String(R.periodEnding || (X.row && X.row.f.PeriodEnding) || '').slice(0, 10);
+      var cos = (pc.change_orders || []).filter(function (x) { return /approved/i.test(x.state || x.status || '') && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per); }).map(function (x) { return String(x.number || ''); }).filter(Boolean).sort();
+      var pd = per ? per.slice(5, 7) + '/' + per.slice(8, 10) + '/' + per.slice(2, 4) : '';
+      var d = { sub: pc.vendor || R.from || '', project: pc.project || R.projectName || '', jobNo: pc.project_number || '', subNo: num,
+        costCode: (pc.codes || []).map(function (x) { return x.code + (x.type ? '.' + x.type : ''); }).join(', '),
+        pr: R.payRequest ? Number(R.payRequest) : null, periodEnd: pd,
+        original: K.pc && K.pc.orig != null ? K.pc.orig : c.original, cos: K.pc && K.pc.cos != null ? K.pc.cos : c.changeOrders,
+        coFrom: cos[0] || '', coTo: cos.length > 1 ? cos[cos.length - 1] : '', previous: K.ce && K.ce.prev != null ? K.ce.prev : c.previous,
+        lines: (R.sov || []).map(function (l) { return { desc: l.desc, scheduled: l.scheduled, prev: l.previous, this: l.thisPeriod, stored: l.stored }; }) };
+      if (!d.lines.length) throw new Error('No schedule of values lines to fill in.');
+      var out = await BHPayG.build(JSZip, await opsTemplate(tplName), d);
+      var name = 'Attachment G - ' + num + ' - Pay App ' + (d.pr || '') + ' - ' + String(d.sub).replace(/[\\/:*?"<>|]+/g, '').replace(/[.\s]+$/, '') + '.xlsx';
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = name;
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      D().msg('Downloaded ' + name + ' (' + tplName + ', BH figures: previous payments ' + money(d.previous) + '). Excel recalculates retainage and the balance due when it opens.');
+    } catch (e) { D().msg('Could not export the Attachment G: ' + e.message, true); }
+    H.busy = false; if (btn) { btn.disabled = false; btn.textContent = 'Export Attachment G'; }
+  }
+
+  /* Export final lien waiver (1 Dec 2026): only on a pay app that bills 100% of the contract. BH's "Subcontractor Conditional Final
+     Lien Waiver.docx" (Operations > 03 Forms and Templates > Financial Templates > Lien Waivers), as is, with the job, location
+     (Procore project), owner (compliance data), commitment, claimant and the final retainage amount. Architect is not in any
+     shared file, so it is left for the PM. Nothing is saved or sent. */
+  async function compRows() {
+    if (H.compRows) return H.compRows;
+    var s = await gcall('GET', '/sites/' + SP_HOST + ':' + RES_SITE + '?$select=id'); if (!s.ok) return [];
+    var r = await gcall('GET', '/sites/' + s.body.id + '/drive/root:/' + encPath('Compliance Dashboard/compliance_data.json') + ':/content');
+    H.compRows = r.ok && r.body && r.body.rows ? r.body.rows : []; return H.compRows;
+  }
+  async function exportWaiver() {
+    var X = H.check; if (!X || H.busy) return;
+    var R = X.R, F = R._final, num = String(R.subcontract || '').trim().toUpperCase(), A = H.apd || { cm: {}, ce: {} }, pc = A.cm[num];
+    var btns = document.querySelectorAll('[data-exportw]');
+    try {
+      if (!F || !pc) throw new Error('This pay app does not bill 100% of a Procore subcontract, so there is no final retainage to put on a waiver.');
+      H.busy = true; btns.forEach(function (b) { b.disabled = true; b.textContent = 'Building…'; });
+      var jobNo = String(pc.project_number || ''), pj = (D().S.projects || []).find(function (p) { return String(p.project_number || '').toUpperCase() === jobNo.toUpperCase(); }) || {};
+      var cr = (await compRows().catch(function () { return []; })).find(function (x) { return String(x.project_number || '').toUpperCase() === jobNo.toUpperCase(); }) || {};
+      var addr = String(cr.project_address || '').split(',').map(function (x) { return x.trim(); });
+      var d = { amount: F.full.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), fields: {
+        jobname: (jobNo + ' ' + (pc.project || '')).trim(), jobcity: pj.city || addr[1] || '', jobstate: pj.state_code || (addr[2] || '').split(' ')[0] || '',
+        cusname: cr.project_owner || '', jobudf_architectfirm: '', connum: num, venname: pc.vendor || R.from || '' } };
+      var out = await BHPayG.buildWaiver(JSZip, await opsTemplate('Subcontractor Conditional Final Lien Waiver.docx', '03 Forms and Templates/Financial Templates/Lien Waivers'), d);
+      var name = 'Conditional Final Lien Waiver - ' + num + ' - ' + String(d.fields.venname).replace(/[\\/:*?"<>|]+/g, '').replace(/[.\s]+$/, '') + '.docx';
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })); a.download = name;
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      D().msg('Downloaded ' + name + ' for $' + d.amount + '.' + (d.fields.cusname ? '' : ' Owner not found in the compliance data: fill it in.') + ' Architect is left blank to fill in.');
+    } catch (e) { D().msg('Could not export the lien waiver: ' + e.message, true); }
+    H.busy = false; btns.forEach(function (b) { b.disabled = false; b.textContent = 'Export final lien waiver'; });
+  }
   /* drop a PDF anywhere on the Pay apps tab */
   document.addEventListener('dragover', function (e) { if (e.target.closest && e.target.closest('#v-pay') && e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) { e.preventDefault(); } });
   document.addEventListener('drop', function (e) { var v = e.target.closest && e.target.closest('#v-pay'); if (!v || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) return; e.preventDefault(); checkPdf(e.dataTransfer.files[0]); });
