@@ -100,7 +100,11 @@
     var txt = await r.text(), j = null; try { j = txt ? JSON.parse(txt) : null; } catch (_) { j = null; }
     return { ok: r.ok, status: r.status, body: j };
   }
-  async function sendMail(to, subject, html, cc) {
+  async function sendMail(to, subject, html, cc, req) {
+    if (req && req.test) {   // TEST: never email anyone but the person testing
+      html = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:13px;background:#ffeb9c;color:#9c6500;padding:8px 12px;margin-bottom:12px"><b>TEST</b> - would have gone to: ' + esc((to || []).concat(cc || []).filter(Boolean).join(', ')) + '</div>' + html;
+      to = [acct.username]; cc = []; subject = '[TEST] ' + subject;
+    }
     var rc = function (a) { return (a || []).filter(Boolean).map(function (x) { return { emailAddress: { address: x } }; }); };
     var r = await gcall('POST', '/me/sendMail', { message: { subject: subject, body: { contentType: 'HTML', content: html }, toRecipients: rc(to), ccRecipients: rc(cc) }, saveToSentItems: true });
     if (!r.ok) throw new Error('Email not sent: ' + ((r.body && r.body.error && r.body.error.message) || 'HTTP ' + r.status) + (r.status === 403 ? ' (Mail.Send not granted)' : ''));
@@ -117,6 +121,7 @@
 
   /* ---------------- data from the Worker ---------------- */
   var ME = null, LISTS = {}, TEMPLATES = {};
+  var TESTMODE = function () { return !!(ME && ME.creator) && sessionStorage.getItem('np-test') === '1'; };
   var names = function (arr) { return (arr || []).map(function (x) { return typeof x === 'string' ? x : x.name; }); };
   function opts(key) { var l = LISTS[key]; return l && l.length ? names(l) : (FALLBACK[key] || []); }
   function cfOpts(key) { var c = LISTS.cf && LISTS.cf[key]; return c && c.options && c.options.length ? c.options.map(function (o) { return o.label; }) : (FALLBACK[key] || []); }
@@ -135,7 +140,7 @@
   var FIELDS = [
     { sec: 'General project information' },
     { k: 'stage', l: 'Stage', t: 'select', req: 1, o: function () { return opts('stages'); } },
-    { k: 'name', l: 'Requested project name', t: 'text', req: 1, max: 20, hint: 'How it will appear in Procore and SharePoint. 20 characters max.' },
+    { k: 'name', l: 'Requested project name', t: 'text', req: 1, max: 80, hint: 'How it will appear in Procore and on the SharePoint folder. Accounting may shorten it in CE; the project number ties them together.' },
     { k: 'description', l: 'Project description', t: 'area', req: 1, full: 1, hint: 'e.g. "Three floors are being added to the West Pavilion at East Alabama Medical Center…"' },
     { k: 'work_scope', l: 'Work scope', t: 'select', req: 1, o: function () { return opts('work_scopes'); } },
     { k: 'sector', l: 'Sector', t: 'select', req: 1, o: function () { return opts('sectors'); } },
@@ -153,7 +158,7 @@
     { k: 'end_date', l: 'Projected completion date', t: 'date', req: 1 },
     { sec: 'Additional information' },
     { k: 'contract_type', l: 'Contract type', t: 'select', req: 1, o: function () { return cfOpts('contract_type'); } },
-    { k: 'labor_burden', l: 'Labor burden %', t: 'select', req: 1, o: function () { return cfOpts('labor_burden'); } },
+    { k: 'labor_burden', l: 'Labor burden %', t: 'select', req: 1, other: 1, num: 1, o: function () { return cfOpts('labor_burden'); }, hint: 'Pick Other to type a different rate, e.g. 33.' },
     { k: 'labor_rates', l: 'Labor rates', t: 'select', req: 1, o: function () { return cfOpts('labor_rates'); } },
     { k: 'tax_exempt', l: 'Tax exempt project?', t: 'select', req: 1, o: function () { return ['Yes', 'No']; } },
     { k: 'retainage_pct', l: 'Retainage percentage', t: 'text', req: 1, hint: 'e.g. 5%' },
@@ -174,7 +179,10 @@
     if (f.t === 'select' && !o0.length) inp = '<input id="' + id + '" type="text" value="' + esc(v) + '" placeholder="Type it (the Procore list has not been loaded yet)">';
     else if (f.t === 'select') {
       var o = o0, has = o.indexOf(v) >= 0 || !v;
-      inp = '<select id="' + id + '"><option value="">Select…</option>' + o.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + (has ? '' : '<option selected>' + esc(v) + '</option>') + '</select>';
+      if (f.other) { var isOther = !!v && o.indexOf(v) < 0;
+        inp = '<select id="' + id + '" data-other="1"><option value="">Select…</option>' + o.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '<option value="__other"' + (isOther ? ' selected' : '') + '>Other…</option></select>' +
+          '<input id="' + id + '-other" type="text" inputmode="decimal" placeholder="Type the rate" style="margin-top:6px" value="' + esc(isOther ? v : '') + '"' + (isOther ? '' : ' hidden') + '>'; }
+      else inp = '<select id="' + id + '"><option value="">Select…</option>' + o.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + (has ? '' : '<option selected>' + esc(v) + '</option>') + '</select>';
     } else if (f.t === 'area') inp = '<textarea id="' + id + '">' + esc(v) + '</textarea>';
     else if (f.t === 'person') inp = '<input id="' + id + '" list="np-people" autocomplete="off" value="' + esc(typeof v === 'object' ? personLabel(v) : v) + '" placeholder="Start typing a name">';
     else inp = '<input id="' + id + '" type="' + (f.t === 'date' ? 'date' : 'text') + '"' + (f.t === 'num' || f.t === 'money' ? ' inputmode="decimal"' : '') + (f.max ? ' maxlength="' + f.max + '"' : '') + (f.list ? ' list="' + f.list + '" autocomplete="off"' : '') + ' value="' + esc(v) + '">';
@@ -189,8 +197,9 @@
     html += '</div></section>';
     html += '<datalist id="np-people">' + people().map(function (p) { return '<option value="' + esc(personLabel(p)) + '">' + esc(p.title || '') + '</option>'; }).join('') + '</datalist>';
     html += '<datalist id="np-vendors">' + (LISTS.vendors || []).map(function (v) { return '<option value="' + esc(v.name) + '">'; }).join('') + '</datalist>';
-    view.innerHTML = '<p class="bh-caption">Submit this form to request a project name and number. Accounting assigns the number, then the Process Manager creates the job in Procore and SharePoint and sends the New Project email. Fields marked <span style="color:var(--bh-red)">*</span> are required.</p>' + html +
+    view.innerHTML = (TESTMODE() ? '<div class="np-msg" style="background:var(--bh-warn-bg);color:var(--bh-warn-ink);border-left-color:var(--bh-warn-ink)"><b>Test mode.</b> This request is marked TEST: only you can see it, every email goes to you only, and Create in Procore and the folder copy are switched off.</div>' : '') + '<p class="bh-caption">Submit this form to request a project name and number. Accounting assigns the number, then the Process Manager creates the job in Procore and SharePoint and sends the New Project email. Fields marked <span style="color:var(--bh-red)">*</span> are required.</p>' + html +
       '<div class="np-actions"><a class="bh-btn-outline" href="#">Cancel</a><button class="bh-btn" id="np-submit">Submit request</button></div>';
+    Array.prototype.forEach.call(document.querySelectorAll('select[data-other]'), function (sel) { sel.onchange = function () { var o = $('#' + sel.id + '-other'); o.hidden = sel.value !== '__other'; if (!o.hidden) o.focus(); }; });
     $('#np-submit').onclick = submit;
   }
   function readForm() {
@@ -198,6 +207,8 @@
     FIELDS.forEach(function (f) {
       if (f.sec) return;
       var box = $('.np-f[data-k="' + f.k + '"]'), el = $('#f-' + f.k), v = el.value.trim(), err = '';
+      if (f.other && v === '__other') { v = $('#f-' + f.k + '-other').value.trim().replace(/%$/, ''); if (!v) err = 'Type the rate, or pick one from the list.'; }
+      if (!err && f.num && v && !/^\d{1,2}(\.\d{1,2})?$/.test(v)) err = 'A percentage, e.g. 33 or 33.5.';
       if (f.req && !v) err = 'Required.';
       else if (f.t === 'num' && v && !isFinite(Number(v.replace(/[,\s]/g, '')))) err = 'Numbers only.';
       else if (f.t === 'money' && v && money(v) == null) err = 'Enter an amount, e.g. 4,250,000.';
@@ -215,12 +226,12 @@
     var f = readForm(); if (!f) { msg('Some answers need attention (marked in red).', 'bad'); var b = $('.np-f.is-bad'); if (b) b.scrollIntoView({ block: 'center' }); return; }
     var btn = $('#np-submit'); btn.disabled = true; btn.textContent = 'Submitting…';
     try {
-      var r = await api('/np/submit', { json: { form: f } });
+      var r = await api('/np/submit', { json: { form: f, test: TESTMODE() } });
       var req = r.request, mailNote = '';
-      try { await sendMail(ME.notify.submit, 'New Project Number Request - ' + f.name, mailShell('A new project number has been requested. Accounting: create the job in CE, then open the request to enter the project number.', req, 'Open the request')); }
+      try { await sendMail(ME.notify.submit, 'New Project Number Request - ' + f.name, mailShell('A new project number has been requested. Accounting: create the job in CE, then open the request to enter the project number.', req, 'Open the request'), null, req); }
       catch (e) { mailNote = ' ' + e.message + ' Let Accounting know by email.'; }
       location.hash = '#r=' + encodeURIComponent(req.id);
-      setTimeout(function () { msg('Request submitted. Accounting and the Process Manager have been notified.' + mailNote, mailNote ? 'bad' : 'ok'); }, 50);
+      setTimeout(function () { msg((req.test ? 'TEST request submitted. The email went to you only.' : 'Request submitted. Accounting and the Process Manager have been notified.') + mailNote, mailNote ? 'bad' : 'ok'); }, 50);
     } catch (e) { msg(e.message, 'bad'); btn.disabled = false; btn.textContent = 'Submit request'; }
   }
 
@@ -230,8 +241,12 @@
     var rows = (await api('/np/list')).requests || [];
     view.innerHTML = '<section class="np-sec"><h2>Requests</h2><p class="bh-caption">' + (ME.accounting || ME.creator ? 'All requests.' : 'Requests you submitted or are named on.') + '</p>' +
       (rows.length ? '<div class="bh-table-wrap"><table class="bh-table"><thead><tr><th>Project</th><th>Number</th><th>Status</th><th>Requested by</th><th>Submitted</th></tr></thead><tbody>' +
-        rows.map(function (r) { return '<tr><td><a href="#r=' + encodeURIComponent(r.id) + '">' + esc(r.name) + '</a></td><td>' + esc(r.number || '') + '</td><td><span class="np-status ' + r.status + '">' + esc(statusText(r.status)) + '</span></td><td>' + esc(r.by) + '</td><td>' + esc(new Date(r.created).toLocaleDateString('en-US')) + '</td></tr>'; }).join('') +
-        '</tbody></table></div>' : '<p>No requests yet. <a href="#new">Submit a new request</a>.</p>') + '</section>';
+        rows.map(function (r) { return '<tr><td><a href="#r=' + encodeURIComponent(r.id) + '">' + esc(r.name) + '</a>' + (r.test ? ' <span class="np-status submitted">TEST</span>' : '') + '</td><td>' + esc(r.number || '') + '</td><td><span class="np-status ' + r.status + '">' + esc(statusText(r.status)) + '</span></td><td>' + esc(r.by) + '</td><td>' + esc(new Date(r.created).toLocaleDateString('en-US')) + '</td></tr>'; }).join('') +
+        '</tbody></table></div>' : '<p>No requests yet. <a href="#new">Submit a new request</a>.</p>') + '</section>' +
+      (ME.creator ? '<section class="np-sec"><h2>Procore lists</h2><p class="bh-caption">The form\'s dropdowns (stages, bid types, programs, contract type, labor burden and rates), the people picker and the owner list come from Procore. Refresh when Procore\'s lists change: about 30-50 Procore calls, not in the hour after the Project data pull.</p>' +
+        '<p class="bh-caption"><label><input type="checkbox" id="np-testmode"' + (TESTMODE() ? ' checked' : '') + '> <b>Test mode</b> for new requests: emails go to you only, marked TEST; Create in Procore and the folder copy are off; only you see them.</label></p>' +
+        '<p class="bh-caption" id="np-conn">Checking your Procore connection...</p><p class="bh-caption">Last refreshed: <b id="np-listsat">' + esc(LISTS.at ? new Date(LISTS.at).toLocaleString('en-US') : 'never (the form is using the defaults)') + '</b> <button class="bh-btn-outline" id="np-refresh">Refresh lists</button></p></section>' : '');
+    if (ME.creator) { connStatus(); wireRefresh(); $('#np-testmode').onchange = function () { sessionStorage.setItem('np-test', this.checked ? '1' : '0'); msg(this.checked ? 'Test mode on. New requests you submit are TEST requests.' : 'Test mode off.', 'ok'); }; }
   }
   var statusText = function (s) { return { submitted: 'Waiting for number', numbered: 'Number assigned', created: 'Set up' }[s] || s; };
 
@@ -242,11 +257,16 @@
     REQ = (await api('/np/get?id=' + encodeURIComponent(id))).request;
     var r = REQ, f = r.form, st = r.status;
     var steps = '<div class="np-steps"><span class="done">1 · Submitted ' + esc(new Date(r.created).toLocaleDateString('en-US')) + '</span><span class="' + (st === 'submitted' ? 'on' : 'done') + '">2 · Number' + (r.number ? ' ' + esc(r.number) : '') + '</span><span class="' + (st === 'created' ? 'done' : st === 'numbered' ? 'on' : '') + '">3 · Procore and SharePoint</span></div>';
-    var sum = '<section class="np-sec"><h2>' + esc((r.number ? r.number + ' ' : '') + f.name) + ' <span class="np-status ' + st + '">' + esc(statusText(st)) + '</span></h2><p class="bh-caption">Requested by ' + esc(r.by.name) + ' (' + esc(r.by.email) + ')</p><table class="np-kv">' +
+    var sum = '<section class="np-sec"><h2>' + esc((r.number ? r.number + ' ' : '') + f.name) + ' <span class="np-status ' + st + '">' + esc(statusText(st)) + '</span>' + (r.test ? ' <span class="np-status submitted">TEST</span>' : '') + '</h2><p class="bh-caption">Requested by ' + esc(r.by.name) + ' (' + esc(r.by.email) + ')</p><table class="np-kv">' +
       FIELDS.filter(function (x) { return !x.sec; }).map(function (x) { var v = f[x.k]; if (x.t === 'person') v = personLabel(typeof v === 'object' ? v : v ? { name: v } : null); if (x.t === 'money') v = fmtMoney(v); if (x.t === 'date') v = fmtDate(v); return v ? '<tr><th>' + esc(x.l) + '</th><td>' + esc(v) + '</td></tr>' : ''; }).join('') + '</table></section>';
-    view.innerHTML = steps + (ME.accounting && st === 'submitted' ? numberBox() : '') + (ME.creator && st !== 'submitted' ? createBox() : '') + sum;
+    var testbar = r.test ? '<div class="np-msg" style="background:var(--bh-warn-bg);color:var(--bh-warn-ink);border-left-color:var(--bh-warn-ink)"><b>TEST request.</b> Emails go to you only. Check works (read-only); Create in Procore and the folder copy are off. <button class="bh-btn-outline" id="np-del">Delete this test request</button></div>' : '';
+    view.innerHTML = testbar + steps + (ME.accounting && st === 'submitted' ? numberBox() : '') + (ME.creator && st !== 'submitted' ? createBox() : '') + sum;
     if (ME.accounting && st === 'submitted') wireNumber();
     if (ME.creator && st !== 'submitted') wireCreate();
+    if (r.test) {
+      ['#np-create', '#np-sp'].forEach(function (q) { var b = $(q); if (b) { b.disabled = true; b.title = 'Off for test requests'; b.textContent += ' (off in test)'; } });
+      var del = $('#np-del'); if (del) del.onclick = async function () { if (!confirm('Delete this TEST request?')) return; try { await api('/np/delete', { json: { id: r.id } }); location.hash = '#'; setTimeout(function () { msg('Test request deleted.', 'ok'); }, 50); } catch (e) { msg(e.message, 'bad'); } };
+    }
   }
 
   /* ---- step 2: Accounting enters the number ---- */
@@ -276,10 +296,10 @@
       try {
         var r = (await api('/np/number', { json: { id: REQ.id, number: inp.value.trim() } })).request, note = '';
         var to = uniq(ME.notify.number.concat([r.by.email, r.form.pm && r.form.pm.email]));
-        try { await sendMail(to, 'Project Number Assigned - ' + r.number + ' ' + r.form.name, mailShell('Accounting has assigned project number <b>' + esc(r.number) + '</b>. The Process Manager will now set the job up in Procore and SharePoint.', r, 'Open the request')); }
+        try { await sendMail(to, 'Project Number Assigned - ' + r.number + ' ' + r.form.name, mailShell('Accounting has assigned project number <b>' + esc(r.number) + '</b>. The Process Manager will now set the job up in Procore and SharePoint.', r, 'Open the request'), null, r); }
         catch (e) { note = ' ' + e.message; }
         await requestView(REQ.id);
-        msg('Number saved' + (note ? '.' + note : ' and the team has been emailed.'), note ? 'bad' : 'ok');
+        msg('Number saved' + (note ? '.' + note : r.test ? '. TEST: the email went to you only.' : ' and the team has been emailed.'), note ? 'bad' : 'ok');
       } catch (e) { msg(e.message, 'bad'); btn.disabled = false; btn.textContent = 'Save number and notify'; }
     };
   }
@@ -308,14 +328,18 @@
       return s.connected;
     } catch (e) { el.textContent = 'Procore connection check failed: ' + e.message; return false; }
   }
-  function wireCreate() {
-    connStatus();
+  function wireRefresh() {
+    if (!$('#np-refresh')) return;
     $('#np-refresh').onclick = async function () {
       var b = this; b.disabled = true; b.textContent = 'Refreshing (about 30–50 Procore calls)…';
       try { var r = await api('/np/lists/refresh', { method: 'POST' }); LISTS = r.lists || {}; $('#np-listsat').textContent = new Date(LISTS.at).toLocaleString('en-US'); msg('Lists refreshed: ' + r.report.join(' · '), r.report.some(function (x) { return /failed/i.test(x); }) ? 'bad' : 'ok'); }
       catch (e) { msg(e.message, 'bad'); }
       b.disabled = false; b.textContent = 'Refresh lists';
     };
+  }
+  function wireCreate() {
+    connStatus();
+    wireRefresh();
     $('#np-check').onclick = function () { plan().catch(function (e) { msg(e.message, 'bad'); }); };
     $('#np-create').onclick = function () { create().catch(function (e) { log('STOPPED: ' + e.message); msg(e.message, 'bad'); }); };
     $('#np-sp').onclick = function () { copyFolder().catch(function (e) { msg(e.message, 'bad'); $('#np-sp').disabled = false; }); };
@@ -373,8 +397,8 @@
     $('#np-plan').innerHTML = '<ul class="np-check">' + checks.map(function (c) { return '<li class="' + (c.bad ? 'bad' : c.warn ? 'warn' : 'ok') + '">' + esc(c.t) + '</li>'; }).join('') + '</ul>' +
       (tpl ? '' : '<div class="np-f" style="max-width:260px;margin-top:10px"><label for="np-tpl">Template id (from Company Admin)</label><input id="np-tpl" inputmode="numeric"></div>') +
       '<details style="margin-top:10px"><summary class="bh-caption">What will be sent</summary><div class="np-log">' + esc(JSON.stringify({ project: P.project, after_create: P.later, custom_fields: P.cf, roles: P.roles.map(function (x) { return x.label + ': ' + x.user.name; }) }, null, 2)) + '</div></details>';
-    var tin = $('#np-tpl'); if (tin) tin.oninput = function () { $('#np-create').disabled = bad || !/^\d+$/.test(tin.value.trim()); };
-    $('#np-create').disabled = bad || !tpl;
+    var tin = $('#np-tpl'); if (tin) tin.oninput = function () { $('#np-create').disabled = bad || !!REQ.test || !/^\d+$/.test(tin.value.trim()); };
+    $('#np-create').disabled = bad || !tpl || !!REQ.test;
   }
   function kept(res, key, want) {
     if (!res) return false;
@@ -384,6 +408,7 @@
   }
   async function saveState(patch) { REQ = (await api('/np/update', { json: Object.assign({ id: REQ.id }, patch) })).request; }
   async function create() {
+    if (REQ.test) throw new Error('Create in Procore is off for test requests.');
     if (!PLAN) throw new Error('Run Check first.');
     var btn = $('#np-create'); btn.disabled = true; $('#np-log').textContent = '';
     var pid = REQ.procore && REQ.procore.id, P = PLAN, base = '?company_id=' + CID;
@@ -436,6 +461,7 @@
     return lib.id;
   }
   async function copyFolder() {
+    if (REQ.test) throw new Error('The folder copy is off for test requests.');
     var b = $('#np-sp'); b.disabled = true; b.textContent = 'Copying…';
     var src = await siteDrive(TEMPLATE_SITE), dst = await siteDrive(spSite()), name = spName();
     var item = await gcall('GET', '/drives/' + src + '/root:/' + encodeURI(TEMPLATE_PATH) + '?$select=id,name');
@@ -483,7 +509,7 @@
       if (!to.length) return msg('Add at least one recipient.', 'bad');
       if (/\(not (created|copied) yet\)/.test($('.m-body', box).value) && !confirm('The message still says "(not created yet)" or "(not copied yet)". Send anyway?')) return;
       b.disabled = true; b.textContent = 'Sending…';
-      try { await sendMail(uniq(to), $('.m-subj', box).value, textToHtml($('.m-body', box).value)); var em = Object.assign({}, REQ.emails || {}); em[key] = new Date().toISOString(); await saveState({ emails: em, log: key + ' email sent' }); msg('Email sent to ' + uniq(to).join(', ') + '.', 'ok'); b.textContent = 'Sent'; }
+      try { await sendMail(uniq(to), $('.m-subj', box).value, textToHtml($('.m-body', box).value), null, REQ); var em = Object.assign({}, REQ.emails || {}); em[key] = new Date().toISOString(); await saveState({ emails: em, log: key + ' email sent' }); msg(REQ.test ? 'TEST email sent to you only (would have gone to ' + uniq(to).join(', ') + ').' : 'Email sent to ' + uniq(to).join(', ') + '.', 'ok'); b.textContent = 'Sent'; }
       catch (e) { msg(e.message, 'bad'); b.disabled = false; b.textContent = 'Send'; }
     };
     $('.m-save', box).onclick = async function () {
