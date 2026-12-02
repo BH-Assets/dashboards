@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://contracts-api.baileyharris.com https://graph.microsoft.com https://login.microsoftonline.com https://*.sharepoint.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; frame-src https://login.microsoftonline.com; base-uri 'self'; object-src 'none'; form-action 'self' https://login.microsoftonline.com;">
+<meta name="robots" content="noindex">
+<title>New Project Request · Bailey-Harris</title>
+<link rel="stylesheet" href="/bh-shell.css">
+<link rel="stylesheet" href="newproject.css?v=20261202a">
+</head>
+<body class="bh-page np-page">
+<div class="bh-topbar"></div>
+<header class="bh-header np-header">
+  <div><h1 class="bh-desk-name">New Project Request</h1><div class="bh-desk-sub">Request a project number · Accounting assigns it · Procore and SharePoint set up</div></div>
+  <span class="bh-header-spacer"></span>
+  <a class="bh-btn-outline" href="#">All requests</a>
+  <a class="bh-btn" href="#new">New request</a>
+  <a class="np-alldesks" href="/">All desks</a>
+  <div class="bh-avatar" id="avatar">--</div>
+</header>
+<main class="np-main">
+  <div class="np-msg" id="msg" hidden></div>
+  <div id="view"><p class="bh-caption">Signing in…</p></div>
+</main>
+<script src="/msal-browser.min.js"></script>
+<script src="newproject.js?v=20261202a"></script>
+</body>
+</html>

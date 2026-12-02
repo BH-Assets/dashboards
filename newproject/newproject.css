@@ -1,0 +1,41 @@
+/* New Project Request (dashboard.baileyharris.com/newproject/), 2 Dec 2026. Uses bh-shell.css tokens. */
+.np-header{gap:10px;flex-wrap:wrap}
+.np-alldesks{font-size:13px;color:var(--bh-ink-muted);text-decoration:none;margin-left:6px}
+.np-main{max-width:1040px;margin:0 auto;padding:20px 20px 60px}
+.np-msg{padding:10px 14px;margin-bottom:16px;font-size:13.5px;background:var(--bh-cream);border-left:4px solid var(--bh-black)}
+.np-msg.is-bad{background:var(--bh-bad-bg);color:var(--bh-bad-ink);border-left-color:var(--bh-bad-ink)}
+.np-msg.is-ok{background:var(--bh-ok-bg);color:var(--bh-ok-ink);border-left-color:var(--bh-ok-ink)}
+.np-sec{background:var(--bh-surface);border:1px solid var(--bh-hairline);padding:18px 20px;margin-bottom:16px}
+.np-sec h2{margin:0 0 4px;font-size:16px;font-weight:800;letter-spacing:.02em;text-transform:uppercase}
+.np-sec>.bh-caption{margin:0 0 14px}
+.np-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
+.np-grid .full{grid-column:1/-1}
+.np-f label{display:block;font-size:12.5px;font-weight:700;margin-bottom:4px}
+.np-f label .req{color:var(--bh-red)}
+.np-f small{display:block;font-size:12px;color:var(--bh-ink-muted);margin-top:3px}
+.np-f input,.np-f select,.np-f textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px 10px;border:1px solid #bdb9bb;background:#fff;color:var(--bh-ink)}
+.np-f textarea{min-height:84px;resize:vertical}
+.np-f input:focus,.np-f select:focus,.np-f textarea:focus{outline:2px solid var(--bh-focus);outline-offset:-1px}
+.np-f.is-bad input,.np-f.is-bad select,.np-f.is-bad textarea{border-color:var(--bh-bad-ink);background:#fff6f7}
+.np-f .err{color:var(--bh-bad-ink);font-size:12px;margin-top:3px}
+.np-actions{display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-top:6px}
+.np-status{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;text-transform:uppercase;letter-spacing:.03em}
+.np-status.submitted{background:var(--bh-warn-bg);color:var(--bh-warn-ink)}
+.np-status.numbered{background:var(--bh-tag-global-bg);color:var(--bh-tag-global-ink)}
+.np-status.created{background:var(--bh-ok-bg);color:var(--bh-ok-ink)}
+.np-kv{width:100%;border-collapse:collapse;font-size:13.5px}
+.np-kv th{text-align:left;width:32%;font-weight:600;color:var(--bh-ink-muted);padding:6px 10px 6px 0;vertical-align:top;border-bottom:1px solid var(--bh-hairline)}
+.np-kv td{padding:6px 0;border-bottom:1px solid var(--bh-hairline);white-space:pre-wrap}
+.np-check{font-size:13px;margin:8px 0 0;padding:0;list-style:none}
+.np-check li{padding:3px 0}
+.np-check li.ok::before{content:"✓ ";color:var(--bh-ok-ink);font-weight:700}
+.np-check li.bad::before{content:"✗ ";color:var(--bh-bad-ink);font-weight:700}
+.np-check li.warn::before{content:"! ";color:var(--bh-warn-ink);font-weight:700}
+.np-log{font:12.5px/1.5 Consolas,Menlo,monospace;background:#faf9f9;border:1px solid var(--bh-hairline);padding:10px 12px;white-space:pre-wrap;max-height:320px;overflow:auto;margin-top:10px}
+.np-steps{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;font-size:12.5px}
+.np-steps span{padding:4px 10px;background:var(--bh-surface-muted)}
+.np-steps span.on{background:var(--bh-black);color:#fff}
+.np-steps span.done{background:var(--bh-ok-bg);color:var(--bh-ok-ink)}
+.np-mail textarea{min-height:200px;font-size:13px}
+.np-num{font-size:20px;font-weight:800;letter-spacing:.04em;max-width:180px}
+@media (max-width:720px){.np-grid{grid-template-columns:1fr}}
