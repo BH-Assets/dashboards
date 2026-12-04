@@ -309,3 +309,14 @@ body.hub-page{background:#f7f5f1;margin:0}
 .pp-ret b{display:block;font-size:16px;margin-top:2px}
 .pp-ret i{display:block;font-style:normal;font-size:11px;color:#6b645c;margin-top:2px}
 .pp-ret>div.off b,.pp-ret>div.off i{color:#c8102e}
+
+/* cover figures by hand / OCR check (4 Dec 2026) */
+.pp-fedit{border:1px solid #d9d1c4;background:#fff;padding:10px 12px;margin:8px 0 14px}
+.pp-fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px}
+.pp-fgrid label{display:block;font-size:12px;color:#5c554e}
+.pp-fgrid label span{display:block;margin-bottom:3px}
+.pp-fedit .pp-in{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:5px 7px;border:1px solid #c9c1b4;background:#fff;border-radius:0}
+.pp-fedit .pp-in.num{text-align:right}
+.pp-fedit .pp-in:focus{outline:2px solid #c8102e;outline-offset:-1px}
+.pp-sec .pp-btn-sm{margin-left:8px;vertical-align:middle}
+.hub-optin{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0 12px;line-height:1.4}.hub-optin input{margin-top:3px}

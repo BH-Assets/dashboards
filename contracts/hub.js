@@ -50,6 +50,17 @@
     if (!l.ok) throw new Error('Could not open the "' + AP_LIST + '" list (' + l.status + ').');
     H.q = { sid: s.body.id, lid: l.body.id }; return H.q;
   }
+  /* a commitment CO counts when Procore has it Approved - or, on a job marked "owner slow to approve" (job settings,
+     hub/jobs/<job>.json ownerSlow), when it is Pending - Proceeding: BH has paid on a verbal approval (4 Dec 2026) */
+  var pnKey = function (pn) { return String(pn || '').replace(/[^A-Za-z0-9_-]/g, '_'); };
+  H.slow = H.slow || {};
+  var slowJob = function (pc) { return !!(pc && H.slow[pnKey(pc.project_number)]); };
+  var proceeding = function (x) { return /pending_proceeding|^proceeding$/i.test(x.state || x.status || ''); };
+  function coOk(x, pc) { var s = x.state || x.status || ''; return (/approved/i.test(s) && !/not/i.test(s)) || (slowJob(pc) && proceeding(x)); }
+  async function loadSlow(pn) {
+    var k = pnKey(pn); if (!k || H.slow[k] !== undefined) return;
+    try { var jb = await readJson(JOB_DIR + k + '.json', {}); H.slow[k] = !!(jb && jb.ownerSlow); } catch (_) { H.slow[k] = false; }
+  }
   async function readJson(path, dflt) {
     var Q = await queue(), r = await gcall('GET', '/sites/' + Q.sid + '/drive/root:/' + encPath(path) + ':/content');
     if (r.status === 404) return dflt;
@@ -437,6 +448,7 @@
       } catch (err) { R = figuresOf(row); R.notes.push('Could not read the Attachment G (' + err.message + '); showing the figures keyed on the row.'); }
       H.rcache[key] = R;
     }
+    var pcR = H.apd && H.apd.cm[String(row.f.Subcontract || '').trim().toUpperCase()]; if (pcR) await loadSlow(pcR.project_number);
     if (H.sel !== row) return;
     H.check = { file: main ? main.name : 'Pay app ' + (row.f.PayRequest || ''), R: H.rcache[key], row: row };
     renderCheck(); el._files = files;
@@ -546,6 +558,7 @@
       '<div class="hub-card"><div class="hub-cardh"><h3>This job · ' + esc(D().S.project.project_number || '') + '</h3><span class="mut small">' + (j.updatedBy ? 'Saved by ' + esc(j.updatedBy) : '') + '</span></div>' +
       '<label class="hub-field">Send the reminder<select id="em-lead">' + [5, 7, 10].map(function (n) { return '<option value="' + n + '"' + (Number(j.leadDays || 7) === n ? ' selected' : '') + '>' + n + ' days before the due date</option>'; }).join('') + '</select></label>' +
       '<label class="hub-field">Job note (added to every reminder on this job)<textarea id="em-note" rows="3">' + esc(j.note || '') + '</textarea></label>' +
+      '<label class="hub-optin"><input type="checkbox" id="em-slow"' + (j.ownerSlow ? ' checked' : '') + '> Owner is slow to approve change orders. On pay app checks for this job, count change orders marked <b>Pending - Proceeding</b> in Procore as approved (BH pays on the verbal approval).</label>' +
       '<p class="mut small">Due date: the prime contract\'s Monthly Billing Date (' + esc(D().pcTerms().billing) + '), moved to the next business day. Sent to each subcontract\'s signer, then the vendor\'s primary contact.</p>' +
       '<div class="hub-actions"><button class="bh-btn" id="em-save-job">Save job settings</button></div></div>';
     $('#em-preview').innerHTML = '<div class="hub-cardh"><span class="hub-eyebrow">Preview</span><label class="hub-inline">as <select id="em-as">' + list.map(function (c, i) { return '<option value="' + i + '">' + esc((c.vendor && (c.vendor.company || c.vendor.name)) || '') + ' · ' + esc(c.number) + '</option>'; }).join('') + '</select></label>' +
@@ -581,8 +594,8 @@
     try { await writeJson(TPL_PATH, t); H.tpl = t; renderEmail(); D().msg(reset ? 'Template set back to the default wording.' : 'Company template saved.'); } catch (e) { D().msg(e.message, true); }
   }
   async function saveJob() {
-    var m = me(), j = { project: D().S.project.project_number || '', procoreProjectId: D().S.project.id, leadDays: Number($('#em-lead').value), note: $('#em-note').value.trim(), billing: D().pcTerms().billing, updatedBy: m.name, updatedAt: new Date().toISOString() };
-    try { await writeJson(JOB_DIR + jobKey() + '.json', j); H.job = j; renderEmail(); summary(); D().msg('Job settings saved.'); } catch (e) { D().msg(e.message, true); }
+    var m = me(), j = { project: D().S.project.project_number || '', procoreProjectId: D().S.project.id, leadDays: Number($('#em-lead').value), note: $('#em-note').value.trim(), ownerSlow: !!($('#em-slow') && $('#em-slow').checked), billing: D().pcTerms().billing, updatedBy: m.name, updatedAt: new Date().toISOString() };
+    try { await writeJson(JOB_DIR + jobKey() + '.json', j); H.job = j; H.slow[jobKey()] = j.ownerSlow; renderEmail(); summary(); D().msg('Job settings saved.'); } catch (e) { D().msg(e.message, true); }
   }
   async function sendTest() {
     var list = subs(), c = list[Number($('#em-as').value || 0)]; if (!c) return;
@@ -645,7 +658,7 @@
     /* Procore (ap_commitments.json): original, COs approved by the period end, retainage rule on the billed amount */
     var P = null;
     if (pc) {
-      var pcos = Array.isArray(pc.change_orders) ? r2(pc.change_orders.filter(function (x) { return /approved/i.test(x.state || x.status || '') && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per); }).reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0)) : nn(pc.approved_change_orders);
+      var pcos = Array.isArray(pc.change_orders) ? r2(pc.change_orders.filter(function (x) { return coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per); }).reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0)) : nn(pc.approved_change_orders);
       var orig = nn(pc.contract_value), adj = orig != null && pcos != null ? r2(orig + pcos) : nn(pc.revised_contract);
       var rp = nn(pc.retainage_percent), thru50 = /50/.test(pc.retainage_duration || '') && /thru|through/i.test(pc.retainage_duration || ''), ctd = nn(f.CompletedToDate) != null ? r2(nn(f.CompletedToDate) - (nn(f._UnknownCOs) || 0)) : null;
       P = { orig: orig, cos: pcos, adj: adj, ret: rp != null && ctd != null ? r2((thru50 && adj ? Math.min(ctd, adj / 2) : adj != null ? Math.min(ctd, adj) : ctd) * rp / 100) : null, rule: rp != null ? rp + '% ' + (thru50 ? 'thru 50%' : 'throughout') : '', disc: /^y/i.test(String(pc.discount_2pct || '')) };
@@ -798,6 +811,7 @@
     else if (t.id === 'pay-upload') { var fi = $('#pay-file'); if (fi) { fi.value = ''; fi.click(); } }
     else if (t.hasAttribute && t.hasAttribute('data-closechk')) { H.check = null; H.sel = null; var ck = $('#pay-check'); if (ck) { ck.hidden = true; ck.innerHTML = ''; } }
     else if (t.dataset && t.dataset.soved) sovEdAction(t.dataset.soved, t.dataset.i);
+    else if (t.dataset && t.dataset.fed) coverEdAction(t.dataset.fed);
     else if (t.hasAttribute && t.hasAttribute('data-exportg')) exportG();
     else if (t.hasAttribute && t.hasAttribute('data-exportw')) exportWaiver();
     else if (t.hasAttribute && t.hasAttribute('data-copychk')) { var ck2 = $('#pay-check'); if (ck2 && ck2._summary && navigator.clipboard) navigator.clipboard.writeText(ck2._summary).then(function () { t.textContent = 'Copied'; setTimeout(function () { t.textContent = 'Copy findings'; }, 1500); }); }
@@ -818,10 +832,21 @@
       if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error('That is not a PDF. Upload the pay app as a PDF.');
       if (!window.pdfjsLib || !window.BHPayRead) throw new Error('The PDF reader did not load. Reload the page and try again.');
       pdfjsLib.GlobalWorkerOptions.workerSrc = '/contracts/pdf.worker.min.js';
-      var R = BHPayRead.parse(await BHPayRead.lines(pdfjsLib, new Uint8Array(await file.arrayBuffer())));
-      if (!R.text) throw new Error(R.notes[0]);
+      var bytes = new Uint8Array(await file.arrayBuffer());
+      var R = BHPayRead.parse(await BHPayRead.lines(pdfjsLib, bytes.slice()));
+      if (!R.text) {   // a scan: read it with OCR in the browser (4 Dec 2026)
+        var card = el.querySelector('.pp-card'), say = function (t) { if (card) card.innerHTML = '<p>' + esc(t) + '</p>'; };
+        say('This PDF is a scan (no text in it). Reading it with OCR in your browser - about 10 seconds a page…');
+        try {
+          await loadOcr();
+          R = BHPayRead.parse(await BHPayRead.ocrLines(pdfjsLib, window.Tesseract, bytes.slice(), '/contracts/ocr/', function (p, n) { say('This PDF is a scan. Reading page ' + p + ' of ' + n + ' with OCR…'); }));
+        } catch (oe) { R = BHPayRead.parse([]); R.text = true; R.ocrFailed = oe.message || String(oe); }
+        R.scan = true;
+      }
       await apData();
-      H.sel = null; H.check = { file: file.name, R: R }; renderCheck(); el._files = [];
+      var pcS = H.apd && H.apd.cm[String(R.subcontract || '').trim().toUpperCase()]; if (pcS) await loadSlow(pcS.project_number);
+      var got = Object.keys(R.cover || {}).filter(function (k) { return R.cover[k] != null; }).length;
+      H.sel = null; H.check = { file: file.name, R: R, fed: R.scan && got < 6 }; renderCheck(); el._files = [];
     } catch (e) { var pb = el.querySelector('.pp-card'); if (pb) pb.innerHTML = '<div class="cd-msg is-bad">' + esc(e.message) + '</div>'; }
   }
   function checkFindings(R, K, num, row) {
@@ -830,13 +855,21 @@
     var add = function (k, t) { out.push({ k: k, t: t }); };
     if (!pc && !ce) { add('bad', 'Subcontract ' + (num || '(not found on the pay app)') + ' is not in CE or Procore. Check the number on the pay app.'); return out; }
     if (!ce) add('warn', num + ' is not in CE yet.'); if (!pc) add('warn', num + ' is not in Procore.');
+    var byFlag = ((pc && pc.change_orders) || []).filter(function (x) { return slowJob(pc) && proceeding(x); });
+    if (byFlag.length) add('info', 'Owner slow to approve on this job: Procore change orders marked Pending - Proceeding count as approved (' + byFlag.map(function (x) { return 'CO ' + x.number + ' ' + money(Number(x.amount) || 0); }).join(', ') + '). Get the owner\'s approval and move them to Approved in Procore and CE.');
+    /* figures changed with PDF markups (white-out box + typed number) - read as shown, but say so (1 Dec 2026) */
+    if ((R.markups || []).length) {
+      var FL = { totalLessRet: 'Total completed less retainage', balanceDue: 'Balance due', retainage: 'Retainage', previous: 'Previous payments', completedToDate: 'Completed to date', adjusted: 'Adjusted contract', changeOrders: 'Change orders', original: 'Original contract', workInPlace: 'Work in place', stored: 'Stored materials' };
+      var mnum = function (s) { var v = BHPayRead._num(s); return v == null ? s : money(v); };
+      add('warn', 'The Attachment G was marked up after it was printed (figures covered with a box and retyped). Read as shown: ' + R.markups.map(function (m) { return (FL[m.field] || ('"' + String(m.line || '').slice(0, 40) + '"')) + ' ' + (m.was ? mnum(m.was) : '') + (m.now ? ' → ' + mnum(m.now) : ' → blanked out'); }).join('; ') + '. Ask for a clean Attachment G with the corrected figures typed in.');
+    }
     /* change orders, one by one, as of the period end */
-    var pcos = ((pc && pc.change_orders) || []).map(function (x) { return { no: x.number, t: x.title || '', amt: Number(x.amount) || 0, ok: /approved/i.test(x.state || x.status || '') && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per), st: x.state || x.status || '', on: x.approved_date }; });
+    var pcos = ((pc && pc.change_orders) || []).map(function (x) { return { no: x.number, t: x.title || '', amt: Number(x.amount) || 0, ok: coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per), st: x.state || x.status || '', on: x.approved_date }; });
     var ccos = ((ce && ce.change_orders) || []).map(function (x) { return { no: x.rfc, t: x.description || '', amt: Number(x.amount) || 0, ok: (!x.status || /approv/i.test(x.status)) && (!x.date_approved || String(x.date_approved).slice(0, 10) <= per), st: x.status || '', on: x.date_approved }; });
     pcos.forEach(function (p) {
       var m = ccos.find(function (x) { return Math.abs(x.amt - p.amt) <= 1; });
       if (p.ok && m && !m.ok) add('bad', 'CO ' + p.no + ' (' + p.t + ', ' + money(p.amt) + ') was approved in Procore on ' + d(p.on) + ' but is ' + (m.st || 'not approved') + ' in CE (RFC ' + m.no + '). The pay app counts it.');
-      else if (p.ok && !m && ce) add('bad', 'CO ' + p.no + ' (' + p.t + ', ' + money(p.amt) + ') is approved in Procore but has no matching RFC in CE.');
+      else if (p.ok && !m && ce) add('bad', 'CO ' + p.no + ' (' + p.t + ', ' + money(p.amt) + ') is ' + (/proceed/i.test(p.st) ? 'Pending - Proceeding in Procore (counted: owner slow to approve)' : 'approved in Procore') + ' but has no matching RFC in CE.');
       else if (!p.ok && m && m.ok) add('warn', 'RFC ' + m.no + ' (' + money(m.amt) + ') is approved in CE, but CO ' + p.no + ' is ' + (p.st || 'not approved') + ' in Procore as of ' + d(per) + '.');
     });
     /* change orders the PAY APP lists (its SOV lines "CO #4", "C.O. 4", "Change Order 4"), checked against Procore and CE (1 Dec 2026) */
@@ -853,8 +886,17 @@
     });
     /* no CO lines on the SOV: fall back to the cover's "Number(s) 1 through 4" */
     if (pc && !appCos.length && R.coNote) {
-      var thr = String(R.coNote).match(/through\W*?(\d{1,3})/i), hi = pcos.filter(function (p) { return p.ok; }).reduce(function (m, p) { return Math.max(m, Number(p.no) || 0); }, 0);
-      if (thr && Number(thr[1]) > hi) add('bad', 'Pay app claims change orders through ' + thr[1] + '; Procore has approved COs only through ' + (hi ? pad(hi) : 'none') + ' as of ' + d(per) + '.');
+      var thr = String(R.coNote).match(/(?:through|thru|\bto)\W*?(\d{1,3})\b/i), top = thr ? Number(thr[1]) : 0;
+      /* name each CO up to that number that Procore doesn't count by the period end, and any number it has no CO for */
+      var notIn = []; for (var q = 1; q <= top && top <= 99; q++) { var pq = pcos.find(function (p) { return Number(p.no) === q; });
+        if (!pq) notIn.push('CO ' + pad(q) + ' is not in Procore'); else if (!pq.ok) notIn.push('CO ' + pad(q) + ' (' + pq.t + ', ' + money(pq.amt) + ') is ' + (/approved/i.test(pq.st) ? 'approved ' + d(pq.on) + ', after the period end' : (pq.st || 'not approved').replace(/_/g, ' '))); }
+      /* the number on the cover can be missing or misread (OCR): if every Procore CO, approved or not, adds up to the pay app's
+         change orders, the pay app is counting all of them - name the ones Procore doesn't count yet */
+      var allSum = r2(pcos.reduce(function (t, p) { return t + p.amt; }, 0)), okSum = r2(pcos.filter(function (p) { return p.ok; }).reduce(function (t, p) { return t + p.amt; }, 0));
+      if (!notIn.length && c.changeOrders != null && dif(c.changeOrders, okSum) && !dif(c.changeOrders, allSum)) {
+        top = pcos.length; pcos.filter(function (p) { return !p.ok; }).forEach(function (pq) { notIn.push('CO ' + pq.no + ' (' + pq.t + ', ' + money(pq.amt) + ') is ' + (/approved/i.test(pq.st) ? 'approved ' + d(pq.on) + ', after the period end' : (pq.st || 'not approved').replace(/_/g, ' '))); });
+        if (notIn.length) add('bad', 'Pay app change orders (' + money(c.changeOrders) + ') are every CO in Procore, approved or not; ' + notIn.join('; ') + '.');
+      } else if (notIn.length) add('bad', 'Pay app counts change orders 1 through ' + top + '; ' + notIn.join('; ') + '.');
     }
     var ref = P && P.adj != null ? P.adj : C && C.adj;
     /* one finding when Procore and CE agree with each other and the pay app differs from both (1 Dec 2026) */
@@ -868,7 +910,9 @@
     /* retainage */
     if (P && P.ret != null && dif(c.retainage, P.ret)) {
       var held = C ? C.ret : null;
-      add('bad', 'Retainage: pay app holds ' + money(c.retainage) + (R.retText ? ' (' + R.retText + ')' : '') + '; Procore says ' + P.rule + ' = ' + money(P.ret) + '.' + (nn(row.f._UnknownCOs) ? ' The difference is retainage on the change order(s) Procore does not have: BH holds ' + P.rule + ' on ' + money(r2(c.completedToDate - nn(row.f._UnknownCOs))) + ' billed without them.' : '') + (c.retainage < P.ret - 1 && !nn(row.f._UnknownCOs) ? ' BH does not release retainage on pay apps: accounting releases it at the end of the job, after the owner pays the retainage held, and no retainage pay app is needed. The pay app needs to hold ' + money(P.ret) + ', like any other pay app.' : '') + (held != null && c.retainage < held - 1 ? ' (CE holds ' + money(held) + ' to date.)' : ''));
+      /* released = less than the rate on the pay app's OWN completed to date; short only because of an unentered CO = the CO note */
+      var xuR = nn(row.f._UnknownCOs) || 0, rateR = parseFloat(P.rule) / 100, ownShould = c.completedToDate != null && !isNaN(rateR) && !/50/.test(P.rule) ? r2(c.completedToDate * rateR) : P.ret, released = c.retainage < ownShould - 1;
+      add('bad', 'Retainage: pay app holds ' + money(c.retainage) + (R.retText ? ' (' + R.retText + ')' : '') + '; Procore says ' + P.rule + ' = ' + money(P.ret) + '.' + (released ? ' BH does not release retainage on pay apps: accounting releases it at the end of the job, after the owner pays the retainage held, and no retainage pay app is needed. The pay app needs to hold ' + money(P.ret) + ', like any other pay app.' : '') + (xuR ? (released ? ' That is ' : ' The difference is ') + P.rule + ' on ' + money(r2(c.completedToDate - xuR)) + ' billed without the change order(s) Procore does not have.' : '') + (held != null && c.retainage < held - 1 ? ' (CE holds ' + money(held) + ' to date.)' : ''));
     }
     /* retainage CE actually held on each earlier pay request, against Procore's rate (throughout only: a thru-50% cap needs the running total) */
     var early = 0;
@@ -919,7 +963,7 @@
     if (X.R.sov.length) return X.R.sov.map(function (l) { return { desc: l.desc, scheduled: l.scheduled, previous: l.previous, thisPeriod: l.thisPeriod, stored: l.stored }; });
     /* start from the Procore commitment's lines and approved change orders: descriptions and scheduled values only */
     var out = ((pc && pc.codes) || []).filter(function (x) { return Number(x.amount); }).map(function (x) { return { desc: x.name || x.code || '', scheduled: Number(x.amount) || 0, previous: 0, thisPeriod: 0, stored: 0 }; });
-    ((pc && pc.change_orders) || []).filter(function (x) { return /approved/i.test(x.state || x.status || '') && Number(x.amount); }).forEach(function (x) { out.push({ desc: 'CO #' + x.number + ' ' + String(x.title || '').slice(0, 40), scheduled: Number(x.amount) || 0, previous: 0, thisPeriod: 0, stored: 0 }); });
+    ((pc && pc.change_orders) || []).filter(function (x) { return coOk(x, pc) && Number(x.amount); }).forEach(function (x) { out.push({ desc: 'CO #' + x.number + ' ' + String(x.title || '').slice(0, 40), scheduled: Number(x.amount) || 0, previous: 0, thisPeriod: 0, stored: 0 }); });
     return out.length ? out : [{ desc: '', scheduled: 0, previous: 0, thisPeriod: 0, stored: 0 }];
   }
   function sovEditor(X, pc) {
@@ -989,6 +1033,40 @@
     if (act === 'paste') { var ta = $('#pp-paste'); if (ta) ta.focus(); }
   }
 
+  /* OCR library, loaded only when a scanned PDF comes in (files in /contracts/ocr/, ~11 MB, cached by the browser) */
+  var ocrP = null;
+  function loadOcr() {
+    if (window.Tesseract) return Promise.resolve();
+    if (!ocrP) ocrP = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = '/contracts/ocr/tesseract.min.js'; s.onload = function () { ok(); }; s.onerror = function () { ocrP = null; no(new Error('The OCR reader did not load.')); }; document.head.appendChild(s); });
+    return ocrP;
+  }
+  /* cover figures by hand (4 Dec 2026): for a scan OCR could not read, or any figure read wrong */
+  var FED = [['subcontract', 'Subcontract no.', 't'], ['payRequest', 'Pay request #', 't'], ['periodEnding', 'Period ending', 'd'], ['retText', 'Retainage as written (e.g. 5% thru 50%)', 't'],
+    ['original', '1. Original contract'], ['changeOrders', '2. Approved change orders'], ['adjusted', '3. Adjusted contract'], ['workInPlace', '4. Value of work in place'], ['stored', '5. Stored materials'],
+    ['completedToDate', '6. Total completed & stored to date'], ['retainage', '7. Less retainage'], ['totalLessRet', '8. Total less retainage'], ['previous', '9. Less previous payments'], ['balanceDue', '10. Balance due this estimate']];
+  function coverEditor(R) {
+    var c = R.cover || {}, v = function (k, t) { var x = t ? R[k] : c[k]; return x == null ? '' : String(x); };
+    return '<div class="pp-fedit"><p class="pp-note">' + (R.scan && R.ocrFailed ? 'This PDF is a scan and the OCR reader could not run (' + esc(R.ocrFailed) + '). Type the figures from the Attachment G.' : R.scan ? 'Figures read by OCR from a scanned PDF. Check each one against the PDF, fix any that are wrong, then use them.' : 'Correct any figure read wrong. Nothing is saved; the check and Export Attachment G use these.') + '</p><div class="pp-fgrid">' +
+      FED.map(function (f) { var t = f[2]; return '<label><span>' + esc(f[1]) + '</span><input class="pp-in' + (t ? '' : ' num') + '" data-fk="' + f[0] + '"' + (t === 'd' ? ' type="date"' : t ? '' : ' inputmode="decimal" placeholder="0.00"') + ' value="' + esc(t ? v(f[0], 1) : v(f[0])) + '"></label>'; }).join('') +
+      '</div><div class="pp-edacts"><span class="pp-sp"></span>' + (Object.keys(c).length ? '<button class="pp-btn pp-btn-sm" data-fed="cancel">Cancel</button>' : '') + '<button class="pp-btn pp-btn-sm pp-btn-go" data-fed="apply">Use these figures</button></div></div>';
+  }
+  function coverEdAction(act) {
+    var X = H.check; if (!X) return;
+    if (act === 'open') X.fed = true;
+    else if (act === 'cancel') X.fed = false;
+    else if (act === 'apply') {
+      var R = X.R; R.cover = R.cover || {};
+      document.querySelectorAll('#pay-check [data-fk]').forEach(function (inp) {
+        var k = inp.dataset.fk, f = FED.find(function (x) { return x[0] === k; }), s = inp.value.trim();
+        if (f[2]) R[k] = k === 'subcontract' ? s.toUpperCase() : s; else R.cover[k] = s === '' ? null : edNum(s);
+      });
+      var m = String(R.retText || '').match(/(\d+(?:\.\d+)?)\s*%/); R.retPct = m ? Number(m[1]) : null;
+      R._manualCover = true; R.notes = (R.notes || []).filter(function (n) { return !/no text/i.test(n); });
+      BHPayRead.arith(R); X.fed = false;
+    }
+    var ov = $('#pay-check'), sc = ov ? ov.scrollTop : 0; renderCheck(); if (ov) ov.scrollTop = sc;
+  }
+
   /* retainage at a glance, top of the check window (1 Dec 2026): the rule, what this pay app should hold by BH's figures
      (rate x completed to date, capped at the Procore contract; thru 50% caps the base at half the contract), what it holds,
      what CE has held, and the final retainage on the full contract */
@@ -1029,7 +1107,7 @@
     var coLines = ((pc && pc.change_orders) || []).map(function (x) {
       var m = ((ce && ce.change_orders) || []).find(function (y) { return Math.abs((Number(y.amount) || 0) - (Number(x.amount) || 0)) <= 1; });
       var ceSt = m ? (m.status || '') + (m.date_approved ? ' ' + d(m.date_approved) : '') : 'not in CE';
-      var mismatch = /approved/i.test(x.state || x.status || '') && (!m || !/approv/i.test(m.status || ''));
+      var mismatch = coOk(x, pc) && (!m || !/approv/i.test(m.status || ''));
       return '<div class="pp-co' + (mismatch ? ' off' : '') + '">CO ' + esc(x.number) + ' ' + esc(String(x.title || '').slice(0, 70)) + ' (' + money(Number(x.amount) || 0) + ') · Procore: ' + esc(x.state || x.status || '') + (x.approved_date ? ' ' + d(x.approved_date) : '') + ' · CE: ' + esc(ceSt) + '</div>';
     }).join('');
     var S = R.sovSum || {}, overLine = function (l) { return l.toDate > l.scheduled + 1 || Math.abs(r2(l.previous + l.thisPeriod + l.stored) - l.toDate) > 1; };
@@ -1050,7 +1128,7 @@
       '<div class="pp-meta">Subcontract ' + esc(num || '?') + ' · ' + esc(who) + (K.disc ? ' <span class="pp-badge">2% DISCOUNT</span>' : '') + (!pc && !ce ? ' <span class="pp-badge bad">NOT FOUND IN CE OR PROCORE</span>' : '') + '</div>' +
       retStrip(R, P, C) +
       '<div class="pp-alert' + (bad ? ' bad' : ' ok') + '"><b>' + (bad ? bad + ' discrepanc' + (bad > 1 ? 'ies' : 'y') + ' to resolve.' : 'No discrepancies against CE or Procore.') + '</b><ul class="hub-findings">' + F.filter(function (x) { return x.k !== 'ok'; }).map(function (x) { return '<li class="' + x.k + '"><span aria-hidden="true">' + icon[x.k] + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></div>' +
-      '<h3 class="pp-sec">1 · Contract <span>· as submitted, with BH\'s records beside it</span></h3>' +
+      '<h3 class="pp-sec">1 · Contract <span>· ' + (R._manualCover ? 'figures entered by hand' : R.scan ? 'read by OCR from a scanned PDF: check against the PDF' : 'as submitted') + ', with BH\'s records beside it</span>' + (X.fed ? '' : ' <button class="pp-btn pp-btn-sm" data-fed="open">Edit figures</button>') + '</h3>' + (X.fed ? coverEditor(R) : '') +
       '<div class="pp-tiles">' + tile('1 · Original contract', c.original, [['CE', C.orig], ['Procore', P.orig]]) + tile('2 · Approved change orders', c.changeOrders, [['CE', C.cos], ['Procore', P.cos]], 'approved by ' + d(R.periodEnding)) +
         tile('3 · Adjusted contract', c.adjusted, [['CE', C.adj], ['Procore', P.adj]]) + tile('9 · Previous approved applications', c.previous, [['CE', C.prev]], C.lastPr ? 'certified through ' + C.lastPr : '') + '</div>' + coLines +
       '<h3 class="pp-sec">2 · Schedule of values <span>· ' + (R._manualSov ? 'entered by hand' : R.sov.length ? 'read from the PDF' : 'could not be read from the PDF') + '</span></h3>' + sov +
@@ -1094,7 +1172,7 @@
       var tplName = 'Attachment G - Subs Pay App - ' + pct + (thru ? ' thru 50' : '') + '.xlsx';
       var K = compare(X.row || { id: 'upload', f: { Subcontract: num, PayRequest: R.payRequest, PeriodEnding: R.periodEnding, CompletedToDate: c.completedToDate, BalanceDue: c.balanceDue } });
       var per = String(R.periodEnding || (X.row && X.row.f.PeriodEnding) || '').slice(0, 10);
-      var cos = (pc.change_orders || []).filter(function (x) { return /approved/i.test(x.state || x.status || '') && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per); }).map(function (x) { return String(x.number || ''); }).filter(Boolean).sort();
+      var cos = (pc.change_orders || []).filter(function (x) { return coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per); }).map(function (x) { return String(x.number || ''); }).filter(Boolean).sort();
       var pd = per ? per.slice(5, 7) + '/' + per.slice(8, 10) + '/' + per.slice(2, 4) : '';
       var d = { sub: pc.vendor || R.from || '', project: pc.project || R.projectName || '', jobNo: pc.project_number || '', subNo: num,
         costCode: (pc.codes || []).map(function (x) { return x.code + (x.type ? '.' + x.type : ''); }).join(', '),

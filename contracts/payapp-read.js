@@ -16,18 +16,70 @@
 
   async function lines(pdfjsLib, bytes) {
     var doc = await pdfjsLib.getDocument({ data: bytes }).promise, out = [];
+    out.markups = [];
     for (var p = 1; p <= doc.numPages; p++) {
-      var tc = await (await doc.getPage(p)).getTextContent(), rows = [];
+      var page = await doc.getPage(p), tc = await page.getTextContent(), rows = [];
+      /* PDF markups (1 Dec 2026): a sub can white out a typed figure with a box (Square) and type a new one on top (FreeText),
+         e.g. Kone 40425AU010 PR7. Read the page as it LOOKS: text under a box or a typed note is dropped, the typed note is
+         read in its place, and a figure boxed out with nothing typed over it reads as 0.00. Every change is kept in out.markups. */
+      var ann = []; try { ann = await page.getAnnotations(); } catch (_) {}
+      var notes = ann.filter(function (a) { return a.subtype === 'FreeText' && a.rect && a.contentsObj && String(a.contentsObj.str || '').trim(); });
+      var boxes = ann.filter(function (a) { return (a.subtype === 'Square' || a.subtype === 'FreeText') && a.rect; });
+      var inside = function (r, x, y, w) { return x + Math.max(0, w || 0) / 2 >= r[0] - 1 && x + Math.max(0, w || 0) / 2 <= r[2] + 1 && y + 2 >= r[1] - 1 && y + 2 <= r[3] + 1; };
+      var add = function (x, y, h, s) { var row = rows.find(function (r) { return Math.abs(r.y - y) <= Math.max(2, h * 0.35); }); if (!row) { row = { y: y, items: [] }; rows.push(row); } row.items.push({ x: x, s: s }); };
+      var hidden = [];
       tc.items.forEach(function (it) {
         if (!it.str || !it.str.trim()) return;
         var x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || 8;
-        var row = rows.find(function (r) { return Math.abs(r.y - y) <= Math.max(2, h * 0.35); });
-        if (!row) { row = { y: y, items: [] }; rows.push(row); }
-        row.items.push({ x: x, s: it.str });
+        var box = boxes.find(function (r) { return inside(r.rect, x, y, it.width); });
+        if (box) { hidden.push({ box: box, x: x, y: y, h: h, s: it.str.trim() }); return; }
+        add(x, y, h, it.str);
+      });
+      notes.forEach(function (n) {
+        var r = n.rect, s = String(n.contentsObj.str).trim(), under = hidden.filter(function (hd) { var b = hd.box.rect; return !(b[2] < r[0] || b[0] > r[2] || b[3] < r[1] || b[1] > r[3]); });
+        var y = under.length ? under[0].y : r[1] + 2, h = under.length ? under[0].h : Math.max(6, (r[3] - r[1]) * 0.7);
+        add(r[0], y, h, s); under.forEach(function (hd) { hd.used = true; });
+        out.markups.push({ page: p, was: under.map(function (hd) { return hd.s; }).join(' '), now: s, y: y });
+      });
+      hidden.filter(function (hd) { return !hd.used; }).forEach(function (hd) {
+        var money = /^\(?-?\$?\s*-?[\d,]*\.?\d+\)?$/.test(hd.s.replace(/\s/g, ''));
+        if (money) add(hd.x, hd.y, hd.h, '0.00');
+        out.markups.push({ page: p, was: hd.s, now: money ? '' : '(covered)', y: hd.y });
       });
       rows.sort(function (a, b) { return b.y - a.y; });
-      rows.forEach(function (r) { r.items.sort(function (a, b) { return a.x - b.x; }); out.push({ page: p, text: r.items.map(function (i) { return i.s; }).join(' ').replace(/\s+/g, ' ').trim() }); });
+      rows.forEach(function (r) { r.items.sort(function (a, b) { return a.x - b.x; }); out.push({ page: p, y: r.y, text: r.items.map(function (i) { return i.s; }).join(' ').replace(/\s+/g, ' ').trim() }); });
+      /* which line each markup sits on, for the findings */
+      out.markups.filter(function (m) { return m.page === p && m.line == null; }).forEach(function (m) {
+        var best = null; out.forEach(function (l) { if (l.page === p && l.y != null && (!best || Math.abs(l.y - m.y) < Math.abs(best.y - m.y))) best = l; }); m.line = best ? best.text : '';
+      });
     }
+    return out;
+  }
+
+  /* scanned PDFs (4 Dec 2026): render each page and read it with Tesseract (tesseract.js, files under base). Same
+     { page, text } lines as lines(), so parse() reads them the same way. Cover figures read well; small-type SOV pages
+     often don't, and the hub then asks for the SOV by hand. onStep(page, pages) reports progress. */
+  async function ocrLines(pdfjsLib, T, bytes, base, onStep) {
+    var doc = await pdfjsLib.getDocument({ data: bytes }).promise, out = [], n = Math.min(doc.numPages, 6);
+    var worker = await T.createWorker('eng', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false });
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });   // one block of text: keeps label and amount on one line
+      for (var p = 1; p <= n; p++) {
+        if (onStep) onStep(p, n);
+        var page = await doc.getPage(p), vp = page.getViewport({ scale: 300 / 72 }), cv = document.createElement('canvas');
+        cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        await page.render({ canvasContext: cx, viewport: vp }).promise;
+        /* black and white first: highlighted cells (yellow, as subs and accounting mark them) otherwise drop out of the OCR */
+        var im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
+        for (var q = 0; q < d.length; q += 4) { var lum = 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2], b = lum < 160 ? 0 : 255; d[q] = d[q + 1] = d[q + 2] = b; }
+        cx.putImageData(im, 0, 0);
+        var res = await worker.recognize(cv);
+        String(res.data.text || '').split('\n').forEach(function (t) { t = t.replace(/\s+/g, ' ').replace(/\b[BS][O0]\s*%/g, '50%').replace(/\b(thru|through)\s+[BS5][O0][^\s.]{0,2}/gi, '$1 50%').trim(); if (t) out.push({ page: p, text: t }); });   // OCR reads 50% as B0%/BO%
+        cv.width = cv.height = 0;
+      }
+    } finally { await worker.terminate(); }
+    out.ocr = true;
     return out;
   }
 
@@ -44,10 +96,19 @@
     ['previous', /LESS\s+PREVIOUS\s+(PAYMENTS|APPROVED|APPLICATIONS|CERTIFICATES)/i],
     ['balanceDue', /BALANCE\s+DUE\s+THIS|CURRENT\s+PAYMENT\s+DUE/i]
   ];
-  var labelOf = function (t) { for (var i = 0; i < LABELS.length; i++) if (LABELS[i][1].test(t)) return LABELS[i][0]; return null; };
+  /* the same labels with the spaces taken out, for OCR text that spaces letters apart ("CONT RA CT", "PAYMENT S") */
+  var LABELS_TIGHT = LABELS.map(function (l) { return [l[0], new RegExp(l[1].source.replace(/\\s[+?]/g, '\\s*'), 'i')]; });
+  var labelOf = function (t) {
+    for (var i = 0; i < LABELS.length; i++) if (LABELS[i][1].test(t)) return LABELS[i][0];
+    var s = String(t).replace(/\$[\s\d,.()-]*$/, '').replace(/\s+/g, '');   // label part only, spaces out
+    for (var k = 0; k < LABELS_TIGHT.length; k++) if (LABELS_TIGHT[k][1].test(s)) return LABELS_TIGHT[k][0];
+    return null;
+  };
 
   function parse(L) {
     var R = { text: L.length > 0, cover: {}, sov: [], sovTotal: null, notes: [], checks: [] };
+    R.ocr = !!L.ocr;
+    R.markups = (L.markups || []).map(function (m) { var k = labelOf(m.line || ''); return { page: m.page, was: m.was, now: m.now, field: k, line: m.line }; });
     var all = L.map(function (l) { return l.text; });
     if (!all.join('').replace(/\s/g, '').length) { R.text = false; R.notes.push('No text in this PDF (likely a scan), so it cannot be read. Enter the figures by hand or ask for the Excel/PDF export.'); return R; }
     var joined = all.join('\n');
@@ -97,7 +158,7 @@
     if (c.workInPlace != null && c.stored != null && c.completedToDate != null) chk(ok(r2(c.workInPlace + c.stored), c.completedToDate), 'Work in place + stored = completed to date');
     if (c.completedToDate != null && c.retainage != null && c.totalLessRet != null) chk(ok(r2(c.completedToDate - c.retainage), c.totalLessRet), 'Completed to date − retainage = total less retainage');
     if (c.totalLessRet != null && c.previous != null && c.balanceDue != null) chk(ok(r2(c.totalLessRet - c.previous), c.balanceDue), 'Total less retainage − previous = balance due (' + fmt(r2(c.totalLessRet - c.previous)) + ' vs ' + fmt(c.balanceDue) + ')');
-    if (R.retPct != null && c.completedToDate != null && c.retainage != null && !/50/.test(R.retText || '')) chk(ok(r2(c.completedToDate * R.retPct / 100), c.retainage), 'Retainage ' + R.retPct + '% of completed to date');
+    if (R.retPct != null && c.completedToDate != null && c.retainage != null && !/50|thru|through/i.test(R.retText || '')) chk(ok(r2(c.completedToDate * R.retPct / 100), c.retainage), 'Retainage ' + R.retPct + '% of completed to date');
     if (R.sov.length) {
       var S = R.sov.reduce(function (a, l) { ['scheduled', 'previous', 'thisPeriod', 'stored', 'toDate'].forEach(function (k) { a[k] = r2(a[k] + (l[k] || 0)); }); return a; }, { scheduled: 0, previous: 0, thisPeriod: 0, stored: 0, toDate: 0 });
       R.sovSum = S;
@@ -119,6 +180,6 @@
   }
   var fmt = function (v) { return v == null ? '—' : (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
-  var api = { lines: lines, parse: parse, fromFigures: fromFigures, arith: arith, _num: num, _money: moneyOf };
+  var api = { lines: lines, ocrLines: ocrLines, parse: parse, fromFigures: fromFigures, arith: arith, _num: num, _money: moneyOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BHPayRead = api;
 })(this);
