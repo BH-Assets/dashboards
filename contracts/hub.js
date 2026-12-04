@@ -52,6 +52,9 @@
   }
   /* a commitment CO counts when Procore has it Approved - or, on a job marked "owner slow to approve" (job settings,
      hub/jobs/<job>.json ownerSlow), when it is Pending - Proceeding: BH has paid on a verbal approval (4 Dec 2026) */
+  /* change orders count when approved as of the review date (today), not the pay app's period end (Tiffany, 4 Dec 2026):
+     BH pays a CO once it is approved. A CO approved after the period end is still flagged, as information. */
+  var coAsOf = function () { var t = new Date(); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); };
   var pnKey = function (pn) { return String(pn || '').replace(/[^A-Za-z0-9_-]/g, '_'); };
   H.slow = H.slow || {};
   var slowJob = function (pc) { return !!(pc && H.slow[pnKey(pc.project_number)]); };
@@ -648,7 +651,7 @@
     var C = null;
     if (ce) {
       var cos = ce.change_orders || [], sum = function (a) { return r2(a.reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0)); };
-      var inP = cos.filter(function (x) { return (!x.status || /approv/i.test(x.status)) && (!x.date_approved || String(x.date_approved).slice(0, 10) <= per); });
+      var inP = cos.filter(function (x) { return (!x.status || /approv/i.test(x.status)) && (!x.date_approved || String(x.date_approved).slice(0, 10) <= coAsOf()); });
       var base = ce.base_amount != null ? Number(ce.base_amount) : r2((Number(ce.amount) || 0) - sum(cos));
       var inv = (ce.invoices || []).filter(function (x) { return !x.date || String(x.date).slice(0, 10) <= per; });
       var cert = function (x) { var p = nn(x.payable) || 0, pd = nn(x.paid) || 0; return p < 0 ? p : p + Math.max(0, pd - p); };
@@ -658,7 +661,7 @@
     /* Procore (ap_commitments.json): original, COs approved by the period end, retainage rule on the billed amount */
     var P = null;
     if (pc) {
-      var pcos = Array.isArray(pc.change_orders) ? r2(pc.change_orders.filter(function (x) { return coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per); }).reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0)) : nn(pc.approved_change_orders);
+      var pcos = Array.isArray(pc.change_orders) ? r2(pc.change_orders.filter(function (x) { return coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= coAsOf()); }).reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0)) : nn(pc.approved_change_orders);
       var orig = nn(pc.contract_value), adj = orig != null && pcos != null ? r2(orig + pcos) : nn(pc.revised_contract);
       var rp = nn(pc.retainage_percent), thru50 = /50/.test(pc.retainage_duration || '') && /thru|through/i.test(pc.retainage_duration || ''), ctd = nn(f.CompletedToDate) != null ? r2(nn(f.CompletedToDate) - (nn(f._UnknownCOs) || 0)) : null;
       P = { orig: orig, cos: pcos, adj: adj, ret: rp != null && ctd != null ? r2((thru50 && adj ? Math.min(ctd, adj / 2) : adj != null ? Math.min(ctd, adj) : ctd) * rp / 100) : null, rule: rp != null ? rp + '% ' + (thru50 ? 'thru 50%' : 'throughout') : '', disc: /^y/i.test(String(pc.discount_2pct || '')) };
@@ -857,6 +860,8 @@
     if (!ce) add('warn', num + ' is not in CE yet.'); if (!pc) add('warn', num + ' is not in Procore.');
     var byFlag = ((pc && pc.change_orders) || []).filter(function (x) { return slowJob(pc) && proceeding(x); });
     if (byFlag.length) add('info', 'Owner slow to approve on this job: Procore change orders marked Pending - Proceeding count as approved (' + byFlag.map(function (x) { return 'CO ' + x.number + ' ' + money(Number(x.amount) || 0); }).join(', ') + '). Get the owner\'s approval and move them to Approved in Procore and CE.');
+    var late = ((pc && pc.change_orders) || []).filter(function (x) { return coOk(x, pc) && x.approved_date && per && String(x.approved_date).slice(0, 10) > per; });
+    late.forEach(function (x) { add('info', 'CO ' + x.number + ' (' + String(x.title || '').slice(0, 60) + ', ' + money(Number(x.amount) || 0) + ') was approved ' + d(x.approved_date) + ', after this pay app\'s ' + d(per) + ' period end. Counted because it is approved now.'); });
     /* figures changed with PDF markups (white-out box + typed number) - read as shown, but say so (1 Dec 2026) */
     if ((R.markups || []).length) {
       var FL = { totalLessRet: 'Total completed less retainage', balanceDue: 'Balance due', retainage: 'Retainage', previous: 'Previous payments', completedToDate: 'Completed to date', adjusted: 'Adjusted contract', changeOrders: 'Change orders', original: 'Original contract', workInPlace: 'Work in place', stored: 'Stored materials' };
@@ -864,13 +869,13 @@
       add('warn', 'The Attachment G was marked up after it was printed (figures covered with a box and retyped). Read as shown: ' + R.markups.map(function (m) { return (FL[m.field] || ('"' + String(m.line || '').slice(0, 40) + '"')) + ' ' + (m.was ? mnum(m.was) : '') + (m.now ? ' → ' + mnum(m.now) : ' → blanked out'); }).join('; ') + '. Ask for a clean Attachment G with the corrected figures typed in.');
     }
     /* change orders, one by one, as of the period end */
-    var pcos = ((pc && pc.change_orders) || []).map(function (x) { return { no: x.number, t: x.title || '', amt: Number(x.amount) || 0, ok: coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per), st: x.state || x.status || '', on: x.approved_date }; });
-    var ccos = ((ce && ce.change_orders) || []).map(function (x) { return { no: x.rfc, t: x.description || '', amt: Number(x.amount) || 0, ok: (!x.status || /approv/i.test(x.status)) && (!x.date_approved || String(x.date_approved).slice(0, 10) <= per), st: x.status || '', on: x.date_approved }; });
+    var pcos = ((pc && pc.change_orders) || []).map(function (x) { return { no: x.number, t: x.title || '', amt: Number(x.amount) || 0, ok: coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= coAsOf()), st: x.state || x.status || '', on: x.approved_date }; });
+    var ccos = ((ce && ce.change_orders) || []).map(function (x) { return { no: x.rfc, t: x.description || '', amt: Number(x.amount) || 0, ok: (!x.status || /approv/i.test(x.status)) && (!x.date_approved || String(x.date_approved).slice(0, 10) <= coAsOf()), st: x.status || '', on: x.date_approved }; });
     pcos.forEach(function (p) {
       var m = ccos.find(function (x) { return Math.abs(x.amt - p.amt) <= 1; });
       if (p.ok && m && !m.ok) add('bad', 'CO ' + p.no + ' (' + p.t + ', ' + money(p.amt) + ') was approved in Procore on ' + d(p.on) + ' but is ' + (m.st || 'not approved') + ' in CE (RFC ' + m.no + '). The pay app counts it.');
       else if (p.ok && !m && ce) add('bad', 'CO ' + p.no + ' (' + p.t + ', ' + money(p.amt) + ') is ' + (/proceed/i.test(p.st) ? 'Pending - Proceeding in Procore (counted: owner slow to approve)' : 'approved in Procore') + ' but has no matching RFC in CE.');
-      else if (!p.ok && m && m.ok) add('warn', 'RFC ' + m.no + ' (' + money(m.amt) + ') is approved in CE, but CO ' + p.no + ' is ' + (p.st || 'not approved') + ' in Procore as of ' + d(per) + '.');
+      else if (!p.ok && m && m.ok) add('warn', 'RFC ' + m.no + ' (' + money(m.amt) + ') is approved in CE, but CO ' + p.no + ' is ' + (p.st || 'not approved') + ' in Procore.');
     });
     /* change orders the PAY APP lists (its SOV lines "CO #4", "C.O. 4", "Change Order 4"), checked against Procore and CE (1 Dec 2026) */
     var pad = function (n) { return ('00' + n).slice(-3); }, unk = 0; R._unkCo = { amt: 0, names: [] };
@@ -878,7 +883,7 @@
     if (pc) appCos.forEach(function (a) {
       var byNo = pcos.find(function (p) { return Number(p.no) === a.n; }), byAmt = pcos.find(function (p) { return Math.abs(p.amt - a.amt) <= 1; });
       var inCe = ccos.find(function (x) { return Math.abs(x.amt - a.amt) <= 1; });
-      if (byNo && Math.abs(byNo.amt - a.amt) <= 1) { if (!byNo.ok) add('bad', 'Pay app bills ' + a.desc + ' (' + money(a.amt) + '), but Procore CO ' + byNo.no + ' is ' + (byNo.st || 'not approved') + ' as of ' + d(per) + '.'); return; }
+      if (byNo && Math.abs(byNo.amt - a.amt) <= 1) { if (!byNo.ok) add('bad', 'Pay app bills ' + a.desc + ' (' + money(a.amt) + '), but Procore CO ' + byNo.no + ' is ' + (byNo.st || 'not approved') + '.'); return; }
       if (byAmt) { if (!byAmt.ok) add('bad', 'Pay app bills ' + a.desc + ' (' + money(a.amt) + '), which looks like Procore CO ' + byAmt.no + ' (' + byAmt.t + '): ' + (byAmt.st || 'not approved') + ' as of ' + d(per) + '.'); return; }
       if (byNo) { add('bad', 'Pay app lists ' + a.desc + ' at ' + money(a.amt) + '; Procore CO ' + byNo.no + ' (' + byNo.t + ') is ' + money(byNo.amt) + '.'); return; }
       unk = r2(unk + a.amt); R._unkCo.amt = r2(R._unkCo.amt + a.td); R._unkCo.names.push(a.desc);
@@ -901,9 +906,9 @@
     var ref = P && P.adj != null ? P.adj : C && C.adj;
     /* one finding when Procore and CE agree with each other and the pay app differs from both (1 Dec 2026) */
     var why = unk && P && !dif(r2(P.adj + unk), c.adjusted) ? ' The difference is the change order(s) above that Procore does not have.' : '';
-    if (dif(c.adjusted, P && P.adj) && dif(c.adjusted, C && C.adj) && !dif(P.adj, C.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + '; Procore and CE both have ' + money(P.adj) + ' (approved COs by ' + d(per) + ').' + why);
+    if (dif(c.adjusted, P && P.adj) && dif(c.adjusted, C && C.adj) && !dif(P.adj, C.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + '; Procore and CE both have ' + money(P.adj) + ' (approved COs as of today).' + why);
     else {
-    if (dif(c.adjusted, P && P.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + ', Procore ' + money(P.adj) + ' (approved COs by ' + d(per) + ').' + why);
+    if (dif(c.adjusted, P && P.adj)) add('bad', 'Adjusted contract: pay app ' + money(c.adjusted) + ', Procore ' + money(P.adj) + ' (approved COs as of today).' + why);
     if (dif(c.adjusted, C && C.adj)) add(dif(c.adjusted, P && P.adj) ? 'bad' : 'warn', 'Adjusted contract: pay app ' + money(c.adjusted) + ', CE ' + money(C.adj) + (dif(c.adjusted, P && P.adj) ? '.' : ' — CE is behind Procore; enter the approved CO in CE.'));
     }
     if (c.completedToDate != null && ref != null && c.completedToDate > ref + 1) add('bad', 'Billed to date ' + money(c.completedToDate) + ' is more than the contract (' + money(ref) + ').');
@@ -1129,7 +1134,7 @@
       retStrip(R, P, C) +
       '<div class="pp-alert' + (bad ? ' bad' : ' ok') + '"><b>' + (bad ? bad + ' discrepanc' + (bad > 1 ? 'ies' : 'y') + ' to resolve.' : 'No discrepancies against CE or Procore.') + '</b><ul class="hub-findings">' + F.filter(function (x) { return x.k !== 'ok'; }).map(function (x) { return '<li class="' + x.k + '"><span aria-hidden="true">' + icon[x.k] + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></div>' +
       '<h3 class="pp-sec">1 · Contract <span>· ' + (R._manualCover ? 'figures entered by hand' : R.scan ? 'read by OCR from a scanned PDF: check against the PDF' : 'as submitted') + ', with BH\'s records beside it</span>' + (X.fed ? '' : ' <button class="pp-btn pp-btn-sm" data-fed="open">Edit figures</button>') + '</h3>' + (X.fed ? coverEditor(R) : '') +
-      '<div class="pp-tiles">' + tile('1 · Original contract', c.original, [['CE', C.orig], ['Procore', P.orig]]) + tile('2 · Approved change orders', c.changeOrders, [['CE', C.cos], ['Procore', P.cos]], 'approved by ' + d(R.periodEnding)) +
+      '<div class="pp-tiles">' + tile('1 · Original contract', c.original, [['CE', C.orig], ['Procore', P.orig]]) + tile('2 · Approved change orders', c.changeOrders, [['CE', C.cos], ['Procore', P.cos]], 'approved as of today') +
         tile('3 · Adjusted contract', c.adjusted, [['CE', C.adj], ['Procore', P.adj]]) + tile('9 · Previous approved applications', c.previous, [['CE', C.prev]], C.lastPr ? 'certified through ' + C.lastPr : '') + '</div>' + coLines +
       '<h3 class="pp-sec">2 · Schedule of values <span>· ' + (R._manualSov ? 'entered by hand' : R.sov.length ? 'read from the PDF' : 'could not be read from the PDF') + '</span></h3>' + sov +
       '<h3 class="pp-sec">3 · Attachment G <span>· pay app, CE and Procore</span></h3>' + compareTable(row, K, false) +
@@ -1172,7 +1177,7 @@
       var tplName = 'Attachment G - Subs Pay App - ' + pct + (thru ? ' thru 50' : '') + '.xlsx';
       var K = compare(X.row || { id: 'upload', f: { Subcontract: num, PayRequest: R.payRequest, PeriodEnding: R.periodEnding, CompletedToDate: c.completedToDate, BalanceDue: c.balanceDue } });
       var per = String(R.periodEnding || (X.row && X.row.f.PeriodEnding) || '').slice(0, 10);
-      var cos = (pc.change_orders || []).filter(function (x) { return coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= per); }).map(function (x) { return String(x.number || ''); }).filter(Boolean).sort();
+      var cos = (pc.change_orders || []).filter(function (x) { return coOk(x, pc) && (!x.approved_date || String(x.approved_date).slice(0, 10) <= coAsOf()); }).map(function (x) { return String(x.number || ''); }).filter(Boolean).sort();
       var pd = per ? per.slice(5, 7) + '/' + per.slice(8, 10) + '/' + per.slice(2, 4) : '';
       var d = { sub: pc.vendor || R.from || '', project: pc.project || R.projectName || '', jobNo: pc.project_number || '', subNo: num,
         costCode: (pc.codes || []).map(function (x) { return x.code + (x.type ? '.' + x.type : ''); }).join(', '),
