@@ -184,15 +184,24 @@
     return '<table class="hub-subtable"><thead><tr><th>Cost code</th><th>Cost type</th><th>Description</th><th class="num">Amount</th></tr></thead><tbody>' + L.map(function (l) {
       var cc = l.cost_code || {}, ty = l.line_item_type || {}, a = Number(l.amount != null ? l.amount : (l.extended_amount || 0)); tot += a;
       return '<tr><td>' + esc((cc.full_code || cc.code || '') + (cc.name ? ' · ' + cc.name : '')) + '</td><td>' + esc(ty.code ? ty.code + ' · ' + ty.name : ty.name || '') + '</td><td>' + esc(l.description || '') + '</td><td class="num">' + money(a) + '</td></tr>';
-    }).join('') + '<tr class="tot"><td colspan="3">Total</td><td class="num">' + money(tot) + '</td></tr></tbody></table>';
+    }).join('') + '<tr class="tot"><td colspan="3">Total</td><td class="num">' + money(tot) + '</td></tr></tbody></table>' + (L.from ? '<div class="mut small">From the commitments pull, ' + esc(new Date(L.from).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</div>' : '');
   }
   async function toggleBuy(key) {
     H.open[key] = !H.open[key];
     if (H.open[key] && !H.lines[key]) {
       H.lines[key] = 'loading'; renderBuy();
-      var p = key.split(':'), pid = D().S.project.id;
-      try { H.lines[key] = await D().pcAll('/rest/v1.0/' + p[0] + '/' + p[1] + '/line_items?project_id=' + pid); }
-      catch (e) { H.lines[key] = { error: 'Could not load the cost codes: ' + e.message + (e.status === 403 ? ' (the Contracts service needs its update deployed)' : '') }; }
+      var p = key.split(':'), pid = D().S.project.id, ref = D().S.ref || {};
+      /* cost codes from the shared ap_commitments.json first (no Procore call; 7 Dec 2026: Procore's PO line_items call
+         failed on 30025AU010 with its own server error). Only a commitment newer than the pull asks Procore live. */
+      var cm = ((ref.woc || []).concat(ref.poc || [])).find(function (c) { return String(c.id) === p[1]; });
+      var sh = cm && H.apd && H.apd.cm[String(cm.number || '').trim().toUpperCase()], codes = sh && Array.isArray(sh.codes) ? sh.codes : null;
+      if (codes && codes.length) {
+        H.lines[key] = codes.map(function (x) { return { cost_code: { full_code: x.code, name: x.name || '' }, line_item_type: { code: '', name: x.type || '' }, description: '', amount: Number(x.amount) || 0 }; });
+        H.lines[key].from = H.apd.cmAsOf;
+      } else {
+        try { var got = await D().pcAll('/rest/v1.0/' + p[0] + '/' + p[1] + '/line_items?project_id=' + pid); H.lines[key] = Array.isArray(got) ? got.filter(function (l) { return l && typeof l === 'object' && !l.error; }) : []; }
+        catch (e) { H.lines[key] = { error: 'Could not load the cost codes from Procore (' + e.message + '). They will show here after the next commitments pull.' }; }
+      }
     }
     renderBuy();
   }
