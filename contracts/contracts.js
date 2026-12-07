@@ -604,7 +604,7 @@
     host.innerHTML = '<p class="bh-caption">Loading vendors, cost codes and existing commitments&hellip;</p>';
     await loadRef();
     S.comp = await loadCompliance();
-    if (!S.rows.length) S.rows.push(newRow());
+    if (!S.rows.length) S.rows.push(newRow({ open: false }));   // details hidden until opened (7 Dec 2026)
     $('#cm-add').disabled = $('#cm-paste').disabled = $('#cm-bfiles').disabled = $('#cm-create').disabled = false;
     drawRows();
   }
@@ -979,7 +979,7 @@
       var key = (v ? v.id : c[0]) + '|' + (c[2] || '').trim();
       var cc = R.costCodes.find(function (x) { return String(x.full_code || x.code || '').replace(/\s/g, '') === String(c[4] || '').replace(/\s/g, ''); });
       var tt = typeByCode(c[5]);
-      if (!groups[key]) groups[key] = newRow({ type: typeOf(c[1]), vendorId: v ? String(v.id) : '', title: (c[2] || '').trim(), lines: [] });
+      if (!groups[key]) groups[key] = newRow({ open: false, type: typeOf(c[1]), vendorId: v ? String(v.id) : '', title: (c[2] || '').trim(), lines: [] });
       groups[key].lines.push({ costCodeId: cc ? String(cc.id) : '', typeId: tt ? String(tt.id) : '', desc: (c[2] || '').trim(), amount: num(c[3]) });
     });
     var add = Object.keys(groups).map(function (k) { return groups[k]; });

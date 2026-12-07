@@ -326,17 +326,6 @@ body.hub-page{background:#f7f5f1;margin:0}
 .bh-table .hub-subtable th{background:#efe9df;color:#5c554e;font-size:10.5px;font-weight:600;padding:5px 10px;border-bottom:1px solid #d9d1c4}
 .bh-table .hub-subtable td{padding:6px 10px;font-size:12.5px}
 
-/* New commitments creator starts closed (7 Dec 2026) */
-.cm-new{border:1px solid #e3ddd2;background:#fff;margin:0 0 8px}
-.cm-new>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:12px;padding:12px 16px}
-.cm-new>summary::-webkit-details-marker{display:none}
-.cm-new>summary::before{content:"\25B8";font-size:12px;color:#5c554e;width:10px}
-.cm-new[open]>summary::before{content:"\25BE"}
-.cm-new>summary .bh-section-title{margin:0}
-.cm-new-hint{font-size:12.5px;color:#6b645c}
-.cm-new>summary:hover{background:#faf8f4}
-.cm-new[open]>*:not(summary){margin-left:16px;margin-right:16px}
-.cm-new[open]{padding-bottom:12px}
 /* Buyout rows: clear start and end for each commitment, and a frame round an open one (7 Dec 2026) */
 .bh-table.hub-table > tbody > tr.hub-buyrow > td{border-top:1px solid #cfc8bc}
 .bh-table.hub-table > tbody > tr.hub-buyrow.is-open > td{border-top:2px solid #484b4d;border-bottom:0;background:#faf8f4}
