@@ -168,8 +168,12 @@ mark.hl{background:#ffe58a;color:inherit}
 .rfp-wide .bh-side{display:none}.rfp-wide main{max-width:none}
 .rfpv{width:min(38vw,700px)!important}.rfp-wide #app{margin-right:min(38vw,700px)!important}.rfp-wide .bh-header,.rfp-wide .bh-topbar{margin-right:min(38vw,700px)}
 .rfp-wide .ws{grid-template-columns:240px minmax(0,1fr)}.rfp-wide .step small{display:none}.rfp-wide .step{padding:8px;gap:6px}.rfp-wide .step span{font-size:13px}
-.rfp-wide .ti{grid-template-columns:64px minmax(0,1fr)}.rfp-wide .ti select{grid-column:1/-1}
+.rfp-wide .ti{grid-template-columns:64px minmax(0,1fr)}.rfp-wide .ovt th:nth-child(6),.rfp-wide .ovt td:nth-child(6){display:none}.rfp-wide .ovt{font-size:13px}.rfp-wide .ti select{grid-column:1/-1}
 @media(max-width:900px){.rfpv{width:100vw!important}.rfp-wide #app,.rfp-wide .bh-header,.rfp-wide .bh-topbar{margin-right:0!important}}
+.dropz{border:2px dashed var(--line);padding:16px;display:grid;gap:4px;text-align:center;background:var(--soft)}.dropz.sm{padding:8px}.dropz.over,#rfpdock.over{border-color:var(--red);background:light-dark(#fff1f1,#2d1b1c)}
+.lnk{text-decoration:underline;cursor:pointer;font-weight:600}.lnk:focus-within{outline:2px solid var(--red)}
+.qrow{display:grid;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line)}.qrow.sub2{padding-left:34px}.qhead{display:flex;gap:8px;align-items:flex-start}.qhead input{width:18px;height:18px;min-height:0;flex:none;margin-top:3px}.qrow select{min-height:34px;font-size:14px;padding:2px 6px}
+#box .mlist{max-height:46vh}
 .mini{display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer}.mini input{width:18px;height:18px;min-height:0;accent-color:var(--red)}
 @media(max-width:760px){.ehead{display:none}.erow{grid-template-columns:minmax(0,1fr)}.page{padding:18px}}
 #modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:20;overflow:auto}
@@ -326,7 +330,7 @@ function vResp(){const r=resp();if(!r)return`<div class="card">${S.resps.length?
  const step=(n,t,sub,act,on)=>`<button class="step ${on?'on':''}" data-act="${act}"><b>${n}</b><span>${t}<small>${sub}</small></span></button>`;
  return `<div class="lead"><div><div class="sub"><a href="#">Responses</a> / Marketing setup</div><h2>${esc(r.name)}</h2><div class="sub">${esc(r.tokens?.Client||'')}${r.due?' · due '+esc(r.due):''}</div></div>
  <div class="row"><button class="primary" data-act="mode" data-m="edit">Back to editing view</button><button data-act="copyResp">Copy as new response</button></div></div>
- <nav class="steps" aria-label="Setup steps">${step(1,'Details','client, project, due date','details')}${step(2,'RFP document',docs.length?docs.length+' attached':'attach the request','rfpView',S.showRfp)}${step(3,'Arrange sections',live.length+' sections','overview',!s)}${step(4,'Review edits',wait?wait+' waiting'+(drops?', '+drops+' drop requests':''):(drops?drops+' drop requests':'nothing waiting'),'nextReview',s&&s.status==='review')}${step(5,'Export','InDesign, lists, backup','export')}</nav>
+ <nav class="steps" aria-label="Setup steps">${step(1,'Details','client, project, due date','details')}${step(2,'RFP document',docs.length?docs.length+' attached':'attach the request','rfpView',S.showRfp)}${step(3,'Arrange sections',live.length+' sections, beside the RFP','overview',!s)}${step(4,'Review edits',wait?wait+' waiting'+(drops?', '+drops+' drop requests':''):(drops?drops+' drop requests':'nothing waiting'),'nextReview',s&&s.status==='review')}${step(5,'Export','InDesign, lists, backup','export')}</nav>
  <div class="ws"><aside class="outline" id="outline">${outline()}</aside><section>${s?vSec(s,r):vOverview(r)}</section></div>`}
 function vOverview(r){const src=x=>x.copiedNote?esc(x.copiedNote):x.libraryId?'Library: '+esc(S.lib.find(l=>l.id===x.libraryId)?.title||x.libraryId):'New content';
  return `<div class="card ov"><h3 style="font-size:20px;text-transform:uppercase">What's in this response</h3><p class="sub">Each row is one section, in print order. <b>Drag sections in the list on the left</b> to rearrange; a numbered section brings its sub-sections with it. Click a row to set it up.</p>
@@ -335,7 +339,7 @@ function vOverview(r){const src=x=>x.copiedNote?esc(x.copiedNote):x.libraryId?'L
 function vRfp(r){const docs=r.rfpDocs||[];const cur=docs.find(d=>d.itemId===S.rfpSel)||docs[0];
  return `<div class="rfph"><b>RFP document</b>${docs.length>1?`<select id="rfpsel">${docs.map(d=>`<option value="${esc(d.itemId)}" ${cur&&d.itemId===cur.itemId?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:cur?`<span class="sub">${esc(cur.name)}</span>`:''}
  <button data-act="rfpClose" aria-label="Close RFP document">Close</button></div>
- <div class="rfpb">${S.rfpLocal?`<iframe src="${S.rfpLocal}" title="RFP document"></iframe>`:cur&&S.docs?`<iframe id="rfpframe" data-item="${esc(cur.itemId)}" title="RFP document"></iframe>`:`<div class="sub" style="padding:16px">${S.docs?'No RFP attached yet. Upload the request (and any addenda) so everyone can check sections against it.':'Pick the RFP PDF from your computer to read it beside the sections. (It is not saved in this version.)'}</div>`}</div>
+ <div class="rfpb">${S.rfpLocal?`<iframe src="${S.rfpLocal}" title="RFP document"></iframe>`:cur&&S.docs?`<iframe id="rfpframe" data-item="${esc(cur.itemId)}" title="RFP document"></iframe>`:`<div class="sub" style="padding:16px">${S.docs?'No RFP attached yet. Drag the request PDF here (or use Upload) so everyone can check sections against it.':'Pick the RFP PDF from your computer to read it beside the sections. (It is not saved in this version.)'}</div>`}</div>
  <div class="row" style="padding:8px">${S.docs?`<label class="ibtn">Upload RFP or addendum<input type="file" accept=".pdf,application/pdf" data-rfpup="1" hidden></label>${cur?`<button data-act="iopen" data-src="docs" data-id="${esc(cur.itemId)}">Open in SharePoint</button><button data-act="rfpDel" data-id="${esc(cur.itemId)}">Remove</button>`:''}`:`<label class="ibtn">View a PDF from this computer<input type="file" accept=".pdf,application/pdf" data-rfplocal="1" hidden></label>`}</div>`}
 function renderRfp(){let d=$('#rfpdock');const on=S.showRfp&&S.view==='resp'&&S.mode==='setup'&&resp();document.body.classList.toggle('rfp-wide',!!on);
  if(!on){if(d)d.hidden=true;return}if(!d){d=document.createElement('aside');d.id='rfpdock';d.className='rfpv';document.body.appendChild(d)}d.hidden=false;
@@ -343,7 +347,7 @@ function renderRfp(){let d=$('#rfpdock');const on=S.showRfp&&S.view==='resp'&&S.
 async function loadRfp(){const f=$('#rfpframe');if(!f||!S.docs||f.src)return;try{f.src=await S.docs.view(f.dataset.item)}catch(e){f.replaceWith(Object.assign(document.createElement('div'),{className:'sub',textContent:'Could not show the document here: '+(e.message||e)+'. Use Open in SharePoint.'}))}}
 function outline(){const list=S.secs.filter(s=>!S.mine||s.assignee===S.me);
  return `<div class="tools"><button data-act="addLib">+ From library</button><button data-act="addBlank">+ New section</button><button data-act="pullRfp">+ From another RFP</button><button data-act="paste">Paste RFP questions</button></div>
- ${list.map(s=>{const lb=S.lib.find(l=>l.id===s.libraryId);const fl=[];if(!s.libraryId)fl.push('<i class="chip flag">New content</i>');if(s.gapNote)fl.push('<i class="chip flag">RFP gap</i>');if(s.exclude&&!s.dropped)fl.push('<i class="chip flag">Drop?</i>');if(s.dropped)fl.push('<i class="chip">Dropped</i>');if(editors(s).length>1)fl.push('<i class="chip flag">'+editors(s).length+' editors</i>');
+ ${list.map(s=>{const lb=S.lib.find(l=>l.id===s.libraryId);const fl=[];if(!s.libraryId&&!s.copiedNote&&!(s.currentText||'').trim())fl.push('<i class="chip flag">New content</i>');else if(s.copiedNote&&!s.libraryId)fl.push('<i class="chip">Copied</i>');if(s.gapNote)fl.push('<i class="chip flag">RFP gap</i>');if(s.exclude&&!s.dropped)fl.push('<i class="chip flag">Drop?</i>');if(s.dropped)fl.push('<i class="chip">Dropped</i>');if(editors(s).length>1)fl.push('<i class="chip flag">'+editors(s).length+' editors</i>');
   return `<button class="oi L${s.level||2} ${s.id===S.sid?'sel':''} ${s.dropped?'drop':''}" data-act="sel" data-id="${esc(s.id)}" draggable="${S.mine?'false':'true'}"><svg class="grip" width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="3" r="1.5"/><circle cx="8" cy="3" r="1.5"/><circle cx="2" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="2" cy="13" r="1.5"/><circle cx="8" cy="13" r="1.5"/></g></svg><span class="n">${esc(s.num||'')}</span>${esc(s.title||'Untitled')}
   <span class="m"><i class="chip st-${esc(s.status||'todo')}">${ST[s.status]||ST.todo}</i>${s.rfpRef?'<span>'+esc(s.rfpRef)+'</span>':''}${fl.join('')}</span></button>`}).join('')||'<div style="padding:14px" class="sub">No sections yet.</div>'}`}
 function renderOutline(){const o=$('#outline');if(o&&S.view==='resp')o.innerHTML=outline()}
@@ -445,11 +449,38 @@ function vHelp(){return `<div class="card help"><h2 style="font-size:28px;text-t
 /* ---------- modals ---------- */
 function modal(h){$('#mbox').innerHTML=h+'<div class="row"><button data-act="mclose">Close</button></div>';$('#modal').classList.add('on')}
 const mclose=()=>$('#modal').classList.remove('on');
-const srcPick=(def)=>`<div class="cols"><label class="f">Start from<select id="m-src"><option value="">Blank — I'll add sections</option>${[...S.resps].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map(x=>`<option value="${esc(x.id)}" ${x.id===def?'selected':''}>Copy of ${esc(x.name)}</option>`).join('')}</select></label>
+/* ---------- reading an RFP PDF ---------- */
+let PDFJS=null;
+async function loadPdfJs(){if(PDFJS)return PDFJS;const V='3.11.174',B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/'+V+'/';
+ if(!window.pdfjsLib)await new Promise((ok,no)=>{const s=document.createElement('script');s.src=B+'pdf.min.js';s.onload=ok;s.onerror=()=>no(new Error('The PDF reader could not load'));document.head.appendChild(s)});
+ PDFJS=window.pdfjsLib;if(!PDFJS)throw new Error('The PDF reader could not load');PDFJS.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.js';return PDFJS}
+async function pdfLines(file){const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const pages=[];
+ for(let p=1;p<=Math.min(doc.numPages,80);p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();const rows=new Map();
+  for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/3)*3;if(!rows.has(y))rows.set(y,[]);rows.get(y).push({x:it.transform[4],w:it.width||0,s:it.str})}
+  const lines=[...rows.entries()].sort((a,b)=>b[0]-a[0]).map(([y,r])=>{r.sort((a,b)=>a.x-b.x);let o='',end=null;for(const c of r){if(end!==null&&c.x-end>1.5&&!/\s$/.test(o))o+=' ';o+=c.s;end=c.x+c.w}return o.replace(/\s+/g,' ').trim()}).filter(Boolean);pages.push(lines)}
+ const freq=new Map();pages.forEach(ls=>new Set(ls).forEach(l=>freq.set(l,(freq.get(l)||0)+1)));
+ return pages.flatMap(ls=>ls.filter(l=>!(pages.length>=4&&freq.get(l)>=3)&&!/^page \d+ of \d+$/i.test(l)))}
+const looksAsked=t=>/\?/.test(t)||/^(describe|provide|identify|propose|explain|what|which|are|is|do|does|how|please|list|similarly|anticipated|we prefer|submit|include|outline|discuss|state|indicate)\b/i.test(String(t).trim());
+function rfpItems(lines){const qs=parseQs(lines.join('\n'));let run=0;for(let i=0;i<qs.length;i++){if(+qs[i].n===run+1)run++;else if(run)break}
+ const items=[];qs.forEach((q,i)=>{const inRun=i<run;const on=inRun&&(looksAsked(q.text)||q.subs.some(s=>looksAsked(s.text)));
+  items.push({lv:1,num:q.n+'.',ref:'Q'+q.n,text:q.text,on});q.subs.forEach(s=>items.push({lv:2,num:q.n+s.l+'.',ref:'Q'+q.n+s.l,text:s.text,on}))});return items}
+function oldScore(it,x){const a=new Set(words(it.text));let sc=0;for(const w of new Set(words((x.ask||'')+' '+(x.title||''))))if(a.has(w))sc+=2;if(x.num&&x.num===it.num)sc+=3;return sc}
+function matchOpts(it,old,oldName){const so=old.filter(x=>x.num||x.ask).map(x=>[x,oldScore(it,x)]).sort((a,b)=>b[1]-a[1]);const best=so[0]&&so[0][1]>=6?so[0][0]:null;const lib=suggest(it.text);
+ const def=best?'old:'+best.id:lib[0]?'lib:'+lib[0].id:'';
+ return {def,html:`<option value="">New content (write it)</option>${old.length?`<optgroup label="From ${esc(oldName)}">${old.filter(x=>x.num||x.ask||x.title).map(x=>`<option value="old:${esc(x.id)}" ${def==='old:'+x.id?'selected':''}>${esc((x.num?x.num+' ':'')+(x.title||''))}</option>`).join('')}</optgroup>`:''}<optgroup label="Library">${lib.map(l=>`<option value="lib:${esc(l.id)}" ${def==='lib:'+l.id?'selected':''}>${esc(l.title)}</option>`).join('')}</optgroup>`}}
+async function renderNewRfp(){const box=$('#m-qlist');if(!box||!S._newRfp)return;const src=$('#m-src')?.value;const so=S.resps.find(x=>x.id===src);
+ const old=so?await srcSecs(so.id):[];S._oldSecs=old;const it=S._newRfp.items;
+ box.innerHTML=it.length?`<div class="sub">Found ${it.filter(x=>x.on&&x.lv===1).length} questions with ${it.filter(x=>x.on&&x.lv===2).length} lettered items in ${esc(S._newRfp.file.name)}. Ticked ones become sections in this order; pick where each one's text comes from${so?' (best matches from '+esc(so.name)+' are pre-selected)':''}.</div>
+ <label class="ck" style="padding:6px 10px"><input type="checkbox" id="m-kids" checked><span>Bring supporting sections with each match (project sheets, resumes, tables)</span></label>
+ ${(()=>{const row=(x,i)=>{const m=matchOpts(x,old,so?.name||'');return `<div class="qrow ${x.lv===2?'sub2':''}"><label class="qhead"><input type="checkbox" data-qon="${i}" ${x.on?'checked':''}><b>${esc(x.num)}</b> <span>${esc(x.text.replace(/\n/g,' ').slice(0,200))}</span></label><select data-qsrc="${i}">${m.html}</select></div>`};
+  const on=it.map((x,i)=>[x,i]).filter(([x])=>x.on),off=it.map((x,i)=>[x,i]).filter(([x])=>!x.on);
+  return `<div class="mlist">${on.map(([x,i])=>row(x,i)).join('')||'<div class="sub" style="padding:10px">Nothing looked like a question. Tick items below.</div>'}</div>${off.length?`<details><summary class="sub">${off.length} other numbered items in the PDF (schedule, terms, scope lists). Tick any that need an answer.</summary><div class="mlist">${off.map(([x,i])=>row(x,i)).join('')}</div></details>`:''}`})()}`
+ :'<div class="gap">No numbered questions were found in that PDF. You can still create the response and add sections by hand.</div>'}
+const srcPick=(def)=>`<div class="cols"><label class="f">Start from / copy text from<select id="m-src"><option value="">Blank or library only</option>${[...S.resps].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map(x=>`<option value="${esc(x.id)}" ${x.id===def?'selected':''}>Copy of ${esc(x.name)}</option>`).join('')}</select></label>
  <label class="f">Copied text<select id="m-mode"><option value="lib">Latest library text where linked (recommended)</option><option value="final">That RFP's approved wording, as-is</option></select></label></div>`;
-function respForm(r,title,act,src){const t=r?.tokens||{};return `<h2>${title}</h2>${act!=='saveResp'?srcPick(src):''}<label class="f">Response name<input id="m-name" value="${esc(r?.name||'')}" placeholder="e.g. ARPI 540 Building Fit-Up"></label>
+function respForm(r,title,act,src){const t=r?.tokens||{};S._newRfp=null;return `<h2>${title}</h2>${act!=='saveResp'?`<div class="dropz" id="m-drop"><b>Drop the new RFP or RFQ PDF here</b><span class="sub">The sections are laid out from its numbered questions, in its order. Or <label class="lnk">choose a file<input type="file" accept=".pdf,application/pdf" data-newrfp="1" hidden></label>. Optional.</span></div>`+srcPick(src):''}<label class="f">Response name<input id="m-name" value="${esc(r?.name||'')}" placeholder="e.g. ARPI 540 Building Fit-Up"></label>
  <div class="cols">${TOK.map(([k,l])=>`<label class="f">${l}<small>{{${k}}}</small><input data-tok="${k}" value="${esc(t[k]||'')}"></label>`).join('')}<label class="f">Due<input id="m-due" value="${esc(r?.due||'')}" placeholder="Jan 4, 2027 noon"></label></div>
- <div class="row"><button class="red" data-act="${act}">Save</button></div>`}
+ ${act!=='saveResp'?'<div id="m-qlist"></div>':''}<div class="row"><button class="red" data-act="${act}">${act==='saveResp'?'Save':'Create response'}</button></div>`}
 const readForm=()=>{const tokens={};document.querySelectorAll('[data-tok]').forEach(i=>tokens[i.dataset.tok]=i.value.trim());return{name:$('#m-name').value.trim()||'Untitled response',tokens,due:$('#m-due').value.trim()}};
 
 const STOP=new Set('the a an and or of to in for on with your you we our is are be as by at this that what how do any please provide describe include including project projects which will would from it its process such other'.split(' '));
@@ -499,12 +530,12 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(a==='iuselib'){const lb=S.lib.find(l=>l.id===o.libraryId);const add=(lb?.images||[]).filter(m=>!im.some(x=>x.itemId===m.itemId));await saveImgs(kind,o,[...im,...add],'Added '+add.length+' image'+(add.length>1?'s':'')+' from the library');render(true);return}
   const i=+b.dataset.i;const m=im[i];if(!m)return;
   if(a==='idel'){im.splice(i,1);await saveImgs(kind,o,im,'Removed image '+m.name)}else{[im[i-1],im[i]]=[im[i],im[i-1]];await saveImgs(kind,o,im,'Moved image '+m.name+' earlier')}render(true);return}
- if(a==='overview'){await flush();S.sid=null;render(true);return}
+ if(a==='overview'){await flush();S.sid=null;if((resp()?.rfpDocs||[]).length||!S.docs)S.showRfp=true;render(true);return}
  if(a==='rfpView'){S.showRfp=!S.showRfp;document.body.classList.toggle('rfp-wide',S.showRfp);render(true);return}
  if(a==='rfpClose'){S.showRfp=false;document.body.classList.remove('rfp-wide');render(true);return}
  if(a==='nextReview'){await flush();const n=S.secs.find(x=>x.status==='review'&&!x.dropped)||S.secs.find(x=>x.exclude&&!x.dropped);if(!n){toast('Nothing is waiting for review.');return}S.sid=n.id;S.tab='review';render(true);return}
  if(a==='rfpDel'){const r=resp();await up('responses/'+r.id,{rfpDocs:(r.rfpDocs||[]).filter(d=>d.itemId!==b.dataset.id)});S.rfpSel=null;render(true);return}
- if(a==='mode'){await flush();S.mode=b.dataset.m;render(true);scrollTo(0,0);return}
+ if(a==='mode'){await flush();S.mode=b.dataset.m;if(S.mode==='setup'&&(resp()?.rfpDocs||[]).length)S.showRfp=true;render(true);scrollTo(0,0);return}
  if(a==='sel'){await flush();S.sid=b.dataset.id;S.tab='write';render(true);return}
  if(a==='tab'){await flush();S.tab=b.dataset.t;render(true);return}
  if(a==='mclose'){mclose();return}
@@ -512,8 +543,18 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='createResp'||a==='dupResp'){const f=readForm(),src=$('#m-src')?.value,mode=$('#m-mode')?.value||'lib';const id='r-'+fname(f.tokens.ClientShort||f.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,24)+'-'+Date.now().toString(36).slice(-4);
   const so=S.resps.find(x=>x.id===src);
   await put('responses/'+id,{...f,styles:so?.styles||DEFST,createdAt:Date.now(),createdBy:S.me,copiedFrom:src||null,counts:{total:0,approved:0,review:0}});
-  if(so){b.disabled=true;b.textContent='Copying…';const secs=await srcSecs(src);for(const x of secs.filter(x=>!x.dropped))await put('responses/'+id+'/sections/'+x.id,copySec(x,so,f,mode))}
-  mclose();location.hash=id;return}
+  const NR=S._newRfp;b.disabled=true;
+  if(NR&&NR.items.length){b.textContent='Building sections…';const old=S._oldSecs||[];const kids=$('#m-kids')?.checked;let o=10;const used=new Set();
+   const sel=[...document.querySelectorAll('[data-qon]')].filter(c=>c.checked).map(c=>+c.dataset.qon);
+   for(const i of sel){const it=NR.items[i];const v=document.querySelector(`[data-qsrc="${i}"]`)?.value||'';const base={level:it.lv,num:it.num,title:shortT(it.text),rfpRef:it.ref,ask:it.text,status:'todo',order:o};o+=10;
+    if(v.startsWith('old:')&&so){const k=old.findIndex(x=>x.id===v.slice(4));const x=old[k];const c=copySec(x,so,f,'final');
+     await put('responses/'+id+'/sections/'+rid('s'),{...c,...base,title:x.title||base.title,libraryId:x.libraryId||null,copiedNote:'From '+so.name+(x.num?' '+x.num:'')});used.add(x.id);
+     if(kids)for(let j=k+1;j<old.length&&!old[j].num&&(old[j].level||2)===2;j++){if(used.has(old[j].id))continue;used.add(old[j].id);await put('responses/'+id+'/sections/'+rid('s'),{...copySec(old[j],so,f,'final'),level:2,num:'',order:o,status:'todo',copiedNote:'From '+so.name});o+=10}}
+    else if(v.startsWith('lib:'))await put('responses/'+id+'/sections/'+rid('s'),{...base,libraryId:v.slice(4)});
+    else await put('responses/'+id+'/sections/'+rid('s'),{...base,libraryId:null,currentText:'',draftText:''})}}
+  else if(so){b.textContent='Copying…';const secs=await srcSecs(src);for(const x of secs.filter(x=>!x.dropped))await put('responses/'+id+'/sections/'+x.id,copySec(x,so,f,mode))}
+  if(NR&&S.docs){b.textContent='Attaching the RFP…';try{const u=await S.docs.upload(NR.file,id+'/rfp');await up('responses/'+id,{rfpDocs:[{itemId:u.itemId,name:u.name,path:u.path,by:S.me,at:Date.now()}]})}catch(e){toast('The response was created, but the RFP could not be attached: '+(e.message||e))}}
+  S._newRfp=null;mclose();S.mode='setup';S.showRfp=!!(NR&&S.docs);location.hash=id;return}
  if(a==='pullRfp'){const others=S.resps.filter(x=>x.id!==S.rid).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   modal(`<h2>Pull from another RFP</h2><label class="f">Which response?<select id="m-from"><option value="">Choose…</option>${others.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
   <label class="f">Text to bring over<select id="m-mode"><option value="final">That RFP's approved wording</option><option value="lib">Latest library text where linked</option></select></label>
@@ -526,7 +567,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='addLib'){modal(`<h2>Add from library</h2><input id="m-q" placeholder="Search"><div class="mlist" id="m-list">${libChecks('')}</div><div class="row"><button class="red" data-act="addLibGo">Add selected after current section</button></div>`);return}
  if(a==='addLibGo'){const ids=[...document.querySelectorAll('#m-list input:checked')].map(i=>i.value);await addSecs(ids.map(id=>({title:S.lib.find(l=>l.id===id)?.title||'',libraryId:id})));mclose();return}
  if(a==='addBlank'){const id=rid('s');await put(sp(id),{order:orderAfter(),level:2,num:'',title:'New section',status:'todo',libraryId:null,currentText:'',draftText:''});S.sid=id;render(true);return}
- if(a==='paste'){modal(`<h2>Paste RFP questions</h2><div class="sub">Paste the numbered questions from the RFP. Lettered sub-items stay with their question.</div><textarea id="m-qs" rows="10"></textarea><div class="row"><button class="primary" data-act="parse">Match to library</button></div><div id="m-match"></div>`);return}
+ if(a==='paste'){modal(`<h2>Paste RFP questions</h2><div class="sub">Paste the numbered questions from the RFP. Lettered sub-items stay with their question.</div><div class="dropz sm" id="m-qdrop"><span class="sub">Or drop the RFP PDF here to pull its questions out (<label class="lnk">choose a file<input type="file" accept=".pdf,application/pdf" data-qpdf="1" hidden></label>).</span></div><textarea id="m-qs" rows="10"></textarea><div class="row"><button class="primary" data-act="parse">Match to library</button></div><div id="m-match"></div>`);return}
  if(a==='parse'){const qs=parseQs($('#m-qs').value);const items=[];qs.forEach(q=>{items.push({lv:1,num:q.n+'.',ref:'Q'+q.n,text:q.text});q.subs.forEach(s=>items.push({lv:2,num:q.n+s.l+'.',ref:'Q'+q.n+s.l,text:s.text}))});S._qs=items;
   const sel=(it,i)=>{const sg=suggest(it.text);return `<select data-qi="${i}"><option value="">No match — new content</option>${sg.map((l,j)=>`<option value="${esc(l.id)}" ${j===0?'selected':''}>${esc(l.title)}</option>`).join('')}<option disabled>──────</option>${libOpts('')}</select>`};
   $('#m-match').innerHTML=items.length?`<div class="sub">Each question becomes a numbered section and each lettered item a subsection (10a, 10b…). Check the suggested library text for each.</div><div class="mlist">${items.map((it,i)=>`<label style="display:grid;gap:6px;${it.lv===2?'padding-left:28px':''}"><span><b>${esc(it.num)}</b> ${esc(it.text.slice(0,220))}</span>${sel(it,i)}</label>`).join('')}</div><div class="row"><button class="red" data-act="pasteGo">Create ${items.length} sections</button></div>`:'<div class="sub">No numbered questions found — each question should start with "1." or "1)", lettered items with "a." or "a)".</div>';return}
@@ -629,6 +670,16 @@ document.addEventListener('change',async ev=>{const t=ev.target;
  if(t.id==='rfpsel'){S.rfpSel=t.value;render(true);return}
  if(t.dataset?.rfplocal){const f=t.files[0];if(f){if(S.rfpLocal)URL.revokeObjectURL(S.rfpLocal);S.rfpLocal=URL.createObjectURL(f);render(true)}return}
  if(t.dataset?.rfpup&&S.docs){const f=t.files[0];t.value='';if(!f)return;const r=resp();toast('Uploading '+f.name+'…');try{const u=await S.docs.upload(f,r.id+'/rfp');await up('responses/'+r.id,{rfpDocs:[...(r.rfpDocs||[]),{itemId:u.itemId,name:u.name,path:u.path,by:S.me,at:Date.now()}]});S.rfpSel=u.itemId;toast('Attached '+u.name+'.');render(true)}catch(e){toast('Upload failed: '+(e.message||e))}}});
+async function takeNewRfp(f){if(!f||!/pdf$/i.test(f.type||f.name)){toast('Choose a PDF.');return}const box=$('#m-qlist');if(box)box.innerHTML='<div class="sub">Reading '+esc(f.name)+'…</div>';
+ try{const lines=await pdfLines(f);S._newRfp={file:f,items:rfpItems(lines)};const d=$('#m-drop');if(d)d.innerHTML='<b>'+esc(f.name)+'</b><span class="sub">Attached. It opens beside the sections in Marketing setup.</span>';await renderNewRfp()}
+ catch(e){if(box)box.innerHTML='<div class="gap">Could not read that PDF: '+esc(e.message||e)+'</div>'}}
+async function takeQPdf(f){try{const lines=await pdfLines(f);const items=rfpItems(lines).filter(x=>x.on);$('#m-qs').value=items.map(x=>(x.lv===1?x.num.replace('.','')+'. ':'  '+x.num.replace(/^\d+/,'').replace('.','')+'. ')+x.text.replace(/\n/g,' ')).join('\n');toast('Pulled '+items.length+' items out of '+f.name+'. Check them, then Match to library.')}catch(e){toast('Could not read that PDF: '+(e.message||e))}}
+document.addEventListener('change',ev=>{const t=ev.target;if(t.dataset?.newrfp){takeNewRfp(t.files[0]);t.value=''}if(t.dataset?.qpdf){takeQPdf(t.files[0]);t.value=''}if(t.id==='m-src'&&S._newRfp)renderNewRfp()});
+document.addEventListener('dragover',ev=>{const z=ev.target.closest?.('#m-drop,#m-qdrop,#rfpdock');if(!z||DRAG)return;ev.preventDefault();z.classList.add('over')});
+document.addEventListener('dragleave',ev=>{const z=ev.target.closest?.('#m-drop,#m-qdrop,#rfpdock');if(z)z.classList.remove('over')});
+document.addEventListener('drop',async ev=>{const z=ev.target.closest?.('#m-drop,#m-qdrop,#rfpdock');if(!z||DRAG)return;ev.preventDefault();z.classList.remove('over');const f=ev.dataTransfer?.files?.[0];if(!f)return;
+ if(z.id==='m-drop')return takeNewRfp(f);if(z.id==='m-qdrop')return takeQPdf(f);
+ if(z.id==='rfpdock'){if(!S.docs){if(S.rfpLocal)URL.revokeObjectURL(S.rfpLocal);S.rfpLocal=URL.createObjectURL(f);renderRfp();return}const r=resp();toast('Uploading '+f.name+'…');try{const u=await S.docs.upload(f,r.id+'/rfp');await up('responses/'+r.id,{rfpDocs:[...(r.rfpDocs||[]),{itemId:u.itemId,name:u.name,path:u.path,by:S.me,at:Date.now()}]});S.rfpSel=u.itemId;render(true)}catch(e){toast('Upload failed: '+(e.message||e))}}});
 /* drag and drop in the section list: a numbered section carries its sub-sections */
 let DRAG=null;
 document.addEventListener('dragstart',ev=>{const o=ev.target.closest?.('.oi[draggable=true]');if(!o)return;DRAG=o.dataset.id;ev.dataTransfer.effectAllowed='move';try{ev.dataTransfer.setData('text/plain',DRAG)}catch{}o.classList.add('dragging')});
