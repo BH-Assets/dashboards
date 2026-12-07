@@ -150,7 +150,7 @@ mark.hl{background:#ffe58a;color:inherit}
 .drow select{min-height:34px;padding:2px 6px;font-size:13.5px}.drow button{min-height:30px;padding:2px 8px;font-size:12.5px}.dname{font-size:13.5px;overflow-wrap:anywhere}
 @media(max-width:600px){.drow{grid-template-columns:minmax(0,1fr) auto}}
 .dview{margin-top:12px;display:grid;gap:4px;font-size:13px}
-.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin:0 0 16px;border:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0 0 16px;border:1px solid var(--line)}
 .step{display:flex;gap:10px;align-items:center;text-align:left;border:0;border-right:1px solid var(--line);background:var(--panel);padding:10px 12px;min-height:56px}.step:last-child{border-right:0}
 .step b{width:26px;height:26px;display:grid;place-items:center;background:var(--band);color:#fff;font-size:13px;flex:none}.step span{display:grid;font-weight:600;font-size:14px}.step small{font-weight:400;color:var(--mut);font-size:12px}
 .step.on{box-shadow:inset 0 -3px 0 var(--red)}
@@ -174,6 +174,9 @@ mark.hl{background:#ffe58a;color:inherit}
 .lnk{text-decoration:underline;cursor:pointer;font-weight:600}.lnk:focus-within{outline:2px solid var(--red)}
 .qrow{display:grid;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line)}.qrow.sub2{padding-left:34px}.qhead{display:flex;gap:8px;align-items:flex-start}.qhead input{width:18px;height:18px;min-height:0;flex:none;margin-top:3px}.qrow select{min-height:34px;font-size:14px;padding:2px 6px}
 #box .mlist{max-height:46vh}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:60vh;overflow:auto}
+.pcell{display:grid;gap:4px;padding:6px;text-align:left;background:var(--panel);border:1px solid var(--line);min-height:0}.pcell img{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--soft)}
+.pcell span{font-size:13px;font-weight:600;overflow-wrap:anywhere}.pcell small{font-size:11.5px;color:var(--mut)}.pcell.picked{outline:2px solid var(--ok);opacity:.6}
 .mini{display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer}.mini input{width:18px;height:18px;min-height:0;accent-color:var(--red)}
 @media(max-width:760px){.ehead{display:none}.erow{grid-template-columns:minmax(0,1fr)}.page{padding:18px}}
 #modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:20;overflow:auto}
@@ -330,7 +333,7 @@ function vResp(){const r=resp();if(!r)return`<div class="card">${S.resps.length?
  const step=(n,t,sub,act,on)=>`<button class="step ${on?'on':''}" data-act="${act}"><b>${n}</b><span>${t}<small>${sub}</small></span></button>`;
  return `<div class="lead"><div><div class="sub"><a href="#">Responses</a> / Marketing setup</div><h2>${esc(r.name)}</h2><div class="sub">${esc(r.tokens?.Client||'')}${r.due?' · due '+esc(r.due):''}</div></div>
  <div class="row"><button class="primary" data-act="mode" data-m="edit">Back to editing view</button><button data-act="copyResp">Copy as new response</button></div></div>
- <nav class="steps" aria-label="Setup steps">${step(1,'Details','client, project, due date','details')}${step(2,'RFP document',docs.length?docs.length+' attached':'attach the request','rfpView',S.showRfp)}${step(3,'Arrange sections',live.length+' sections, beside the RFP','overview',!s)}${step(4,'Review edits',wait?wait+' waiting'+(drops?', '+drops+' drop requests':''):(drops?drops+' drop requests':'nothing waiting'),'nextReview',s&&s.status==='review')}${step(5,'Export','InDesign, lists, backup','export')}</nav>
+ <nav class="steps" aria-label="Setup steps">${step(1,'Details','client, project, due date','details')}${step(2,'RFP and arrange',(docs.length?docs.length+' RFP file'+(docs.length>1?'s':'')+' · ':'no RFP yet · ')+live.length+' sections','overview',!s)}${step(3,'Review edits',wait?wait+' waiting'+(drops?', '+drops+' drop requests':''):(drops?drops+' drop requests':'nothing waiting'),'nextReview',s&&s.status==='review')}${step(4,'Export','InDesign, lists, backup','export')}</nav>
  <div class="ws"><aside class="outline" id="outline">${outline()}</aside><section>${s?vSec(s,r):vOverview(r)}</section></div>`}
 function vOverview(r){const src=x=>x.copiedNote?esc(x.copiedNote):x.libraryId?'Library: '+esc(S.lib.find(l=>l.id===x.libraryId)?.title||x.libraryId):'New content';
  return `<div class="card ov"><h3 style="font-size:20px;text-transform:uppercase">What's in this response</h3><p class="sub">Each row is one section, in print order. <b>Drag sections in the list on the left</b> to rearrange; a numbered section brings its sub-sections with it. Click a row to set it up.</p>
@@ -374,7 +377,7 @@ function imgEdit(o,kind){if(!S.files)return '';const im=o.images||[];kind=kind||
  const lb=kind==='sec'?S.lib.find(l=>l.id===o.libraryId):null;const libNew=lb?(lb.images||[]).filter(m=>!im.some(x=>x.itemId===m.itemId)):[];
  return `<div class="imgs"><div class="row"><b style="font-size:14px">Images</b><span class="sub">${kind==='lib'?'used wherever this entry is pulled in':'placed after the text, in this order'}</span></div>
  ${im.length?`<div class="ilist">${im.map((m,i)=>`<figure class="ifig"><img data-thumb="${esc(m.itemId||'')}" alt="">${m.lowres?'<span class="lowres">Low-res, replace with original</span>':''}<input data-icap="${i}" ${k} value="${esc(m.caption||'')}" placeholder="Caption (optional)" aria-label="Caption for ${esc(m.name)}"><div class="sub">${esc(m.name)} · ${esc(nm(m.by))}</div><div class="row"><label class="ibtn sm">Replace<input type="file" accept="image/*" data-irep="${i}" ${k} hidden></label>${i?`<button data-act="imove" ${k} data-i="${i}">Move up</button>`:''}<button data-act="iopen" data-id="${esc(m.itemId||'')}">Open</button><button data-act="idel" ${k} data-i="${i}">Remove</button></div></figure>`).join('')}</div>`:''}
- <div class="row"><label class="ibtn">Add image<input type="file" accept="image/*" multiple data-iup="1" ${k} hidden></label>${libNew.length?`<button data-act="iuselib" ${k}>Add the library's ${libNew.length} image${libNew.length>1?'s':''}</button>`:''}</div></div>`}
+ <div class="row"><label class="ibtn">Add image<input type="file" accept="image/*" multiple data-iup="1" ${k} hidden></label><button data-act="ipick" ${k}>Pick from uploaded images</button>${libNew.length?`<button data-act="iuselib" ${k}>Add the library's ${libNew.length} image${libNew.length>1?'s':''}</button>`:''}</div></div>`}
 const DOCT=['COI','Letter of credit','Bond','Insurance','License','Financial statement','Other'];
 const guessType=n=>/coi|certificate of insurance|acord/i.test(n)?'COI':/letter of credit|\bloc\b/i.test(n)?'Letter of credit':/bond/i.test(n)?'Bond':/insur/i.test(n)?'Insurance':/licen/i.test(n)?'License':/financ|statement|audit/i.test(n)?'Financial statement':'Other';
 function docView(s){const ds=s.docs||[];if(!ds.length)return '';return `<div class="dview"><div class="sub">Attached documents</div>${ds.map(m=>`<div><span class="chip">${esc(m.type||'Other')}</span> ${esc(m.name)}</div>`).join('')}</div>`}
@@ -384,6 +387,14 @@ function docEdit(o,kind){if(!S.docs)return '';const ds=o.docs||[];kind=kind||'se
  ${ds.length?`<div class="dlist">${ds.map((m,i)=>`<div class="drow"><select data-dtype="${i}" ${k} aria-label="Document type">${DOCT.map(t=>`<option ${m.type===t?'selected':''}>${t}</option>`).join('')}</select><span class="dname">${esc(m.name)}<br><span class="sub">${esc(nm(m.by))} · ${esc(day(m.at))}</span></span><button data-act="iopen" data-src="docs" data-id="${esc(m.itemId||'')}">Open</button><label class="ibtn sm">Replace<input type="file" data-drep="${i}" ${k} hidden></label><button data-act="ddel" ${k} data-i="${i}">Remove</button></div>`).join('')}</div>`:''}
  <div class="row"><label class="ibtn">Upload document<input type="file" multiple data-dup="1" ${k} hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.tif,.tiff"></label>${libNew.length?`<button data-act="duselib" ${k}>Add the library's ${libNew.length} document${libNew.length>1?'s':''}</button>`:''}</div></div>`}
 async function saveDocs(kind,o,docs,note){if(kind==='lib')return up('library/'+o.id,{docs,updatedAt:Date.now(),updatedBy:S.me});return imgLog(o,note,docs,'docs')}
+async function imageBank(){const seen=new Map();const add=(m,from)=>{if(m&&m.itemId&&!seen.has(m.itemId))seen.set(m.itemId,{...m,from})};
+ S.lib.forEach(l=>(l.images||[]).forEach(m=>add(m,l.title)));S.secs.forEach(s=>(s.images||[]).forEach(m=>add(m,(s.num?s.num+' ':'')+(s.title||''))));
+ if(S.files?.list){for(const f of ['library',resp()?.id].filter(Boolean)){try{(await S.files.list(f)).forEach(x=>add({itemId:x.itemId,name:x.name,path:f+'/'+x.name,caption:''},'RfpImages/'+f))}catch{}}}
+ return S._bank=[...seen.values()]}
+async function pickGrid(){const g=$('#m-igrid');if(!g)return;const all=S._bank||await imageBank();const q=(S._pick?.q||'').toLowerCase();const o=imgTarget(S._pick.k,S._pick.oid);const have=new Set((o?.images||[]).map(x=>x.itemId));
+ const list=all.filter(m=>!q||(m.name+' '+(m.caption||'')+' '+(m.from||'')).toLowerCase().includes(q));
+ g.innerHTML=list.length?list.map(m=>`<button class="pcell ${have.has(m.itemId)?'picked':''}" data-act="ipickgo" data-id="${esc(m.itemId)}" ${have.has(m.itemId)?'disabled':''}><img data-thumb="${esc(m.itemId)}" alt=""><span>${esc(m.caption||m.name)}</span><small>${esc(m.from||'')}</small></button>`).join(''):'<div class="sub">No uploaded images yet. Use Add image, or import the Alfa image file in Section library.</div>';loadThumbs()}
+document.addEventListener('input',ev=>{if(ev.target.id==='m-iq'&&S._pick){S._pick.q=ev.target.value;pickGrid()}});
 function imgTarget(kind,id){return kind==='lib'?S.lib.find(l=>l.id===id):S.secs.find(q=>q.id===id)}
 async function saveImgs(kind,o,images,note){if(kind==='lib')return up('library/'+o.id,{images,updatedAt:Date.now(),updatedBy:S.me});return imgLog(o,note,images)}
 async function loadThumbs(){if(!S.files)return;for(const el of document.querySelectorAll('img[data-thumb]:not([src])')){const id=el.dataset.thumb;if(!id)continue;try{el.src=await S.files.thumb(id)}catch{el.alt='Image could not load';el.src='data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}
@@ -523,6 +534,9 @@ async function grab(){const s=cs();if(!s||!S.me)return;try{const r=await S.db.do
 /* ---------- events ---------- */
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,r=resp(),s=cs();
  if(a==='iopen'){try{const u=await (b.dataset.src==='docs'?S.docs:S.files).open(b.dataset.id);if(u&&/^https:\/\//.test(u))window.open(u,'_blank','noopener')}catch(e){toast('Could not open the image: '+(e.message||e))}return}
+ if(a==='ipick'){S._pick={k:b.dataset.k,oid:b.dataset.oid,q:''};modal(`<h2>Pick from uploaded images</h2><input id="m-iq" placeholder="Search by caption, file or project"><div id="m-igrid" class="pgrid"><div class="sub">Loading…</div></div>`);pickGrid();return}
+ if(a==='ipickgo'){const P=S._pick;const o=imgTarget(P.k,P.oid);if(!o)return;const m=S._bank.find(x=>x.itemId===b.dataset.id);if(!m)return;const im=[...(o.images||[])];if(im.some(x=>x.itemId===m.itemId)){toast('That image is already here.');return}
+  im.push({id:rid('img'),itemId:m.itemId,name:m.name,path:m.path,caption:m.caption||'',by:S.me,at:Date.now(),lowres:!!m.lowres});await saveImgs(P.k,o,im,'Added image '+m.name+' from uploaded images');b.classList.add('picked');b.disabled=true;toast('Added '+m.name+'.');return}
  if(a==='ddel'||a==='duselib'){const kind=b.dataset.k,o=imgTarget(kind,b.dataset.oid);if(!o)return;const ds=[...(o.docs||[])];
   if(a==='duselib'){const lb=S.lib.find(l=>l.id===o.libraryId);const add=(lb?.docs||[]).filter(m=>!ds.some(x=>x.itemId===m.itemId));await saveDocs(kind,o,[...ds,...add],'Added '+add.length+' document'+(add.length>1?'s':'')+' from the library');render(true);return}
   const i=+b.dataset.i,m=ds[i];if(!m)return;ds.splice(i,1);await saveDocs(kind,o,ds,'Removed document '+m.name);render(true);return}
@@ -530,7 +544,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(a==='iuselib'){const lb=S.lib.find(l=>l.id===o.libraryId);const add=(lb?.images||[]).filter(m=>!im.some(x=>x.itemId===m.itemId));await saveImgs(kind,o,[...im,...add],'Added '+add.length+' image'+(add.length>1?'s':'')+' from the library');render(true);return}
   const i=+b.dataset.i;const m=im[i];if(!m)return;
   if(a==='idel'){im.splice(i,1);await saveImgs(kind,o,im,'Removed image '+m.name)}else{[im[i-1],im[i]]=[im[i],im[i-1]];await saveImgs(kind,o,im,'Moved image '+m.name+' earlier')}render(true);return}
- if(a==='overview'){await flush();S.sid=null;if((resp()?.rfpDocs||[]).length||!S.docs)S.showRfp=true;render(true);return}
+ if(a==='overview'){await flush();const was=!S.sid&&S.showRfp;S.sid=null;S.showRfp=!was;render(true);return}
  if(a==='rfpView'){S.showRfp=!S.showRfp;document.body.classList.toggle('rfp-wide',S.showRfp);render(true);return}
  if(a==='rfpClose'){S.showRfp=false;document.body.classList.remove('rfp-wide');render(true);return}
  if(a==='nextReview'){await flush();const n=S.secs.find(x=>x.status==='review'&&!x.dropped)||S.secs.find(x=>x.exclude&&!x.dropped);if(!n){toast('Nothing is waiting for review.');return}S.sid=n.id;S.tab='review';render(true);return}
@@ -855,7 +869,9 @@ function makeFiles(o){const base='https://graph.microsoft.com/v1.0';let drive=nu
   catch(e){const p=await fetch(base+'/drives/'+dr+'/items/'+id+'/preview',{method:'POST',headers:await H({'Content-Type':'application/json'}),body:'{}'});
    if(!p.ok)throw new Error('SharePoint could not preview it (HTTP '+p.status+')');const u=(await p.json()).getUrl;if(!u)throw new Error('no preview');views.set(id,u);return u}}
  async function open(id){const dr=await d();const r=await fetch(base+'/drives/'+dr+'/items/'+id+'?$select=webUrl',{headers:await H()});if(!r.ok)throw new Error('HTTP '+r.status);return(await r.json()).webUrl}
- return{upload,thumb,open,view}}
+ async function list(folder){const dr=await d();const r=await fetch(base+'/drives/'+dr+'/root:/'+seg(String(folder).replace(/[^\w-]/g,'-'))+':/children?$select=id,name,file&$top=999',{headers:await H()});
+  if(r.status===404)return[];if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();return(j.value||[]).filter(x=>x.file&&/^image\//.test(x.file.mimeType||'')).map(x=>({itemId:x.id,name:x.name}))}
+ return{upload,thumb,open,view,list}}
 
 /* names come from the M365 sign-in: ids are lower-case UPNs, so a colleague who has
    never opened the page still reads as "First Last" */
