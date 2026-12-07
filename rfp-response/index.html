@@ -182,6 +182,8 @@ mark.hl{background:#ffe58a;color:inherit}
 #modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:20;overflow:auto}
 #modal.on{display:flex}#modal .box{background:var(--panel);border:1px solid var(--line);width:min(920px,100%);padding:22px;display:grid;gap:14px}
 #modal h2{font-size:24px;text-transform:uppercase}
+.pgwrap{background:#e9e6e1;padding:10px;text-align:center}.pgwrap img{max-width:100%;height:auto;box-shadow:0 1px 4px #0003;background:#fff}.pgwrap img:not([src]){display:none}
+.lhead{justify-content:space-between;align-items:center;gap:8px}.lhead .vsel{margin:0}.pgbtn{font-size:13px;padding:6px 10px}
 .mlist{max-height:420px;overflow:auto;border:1px solid var(--line)}
 .mlist label{display:flex;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);align-items:flex-start}
 .mlist input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;margin-top:3px}
@@ -316,7 +318,7 @@ function vEdit(r){const live=S.secs.filter(s=>!s.dropped);const done=live.filter
   const left=v==='all'?dhtml(cur,dr):v!=='cur'&&ed[+v]?`<p class="sub">${esc(nm(ed[+v].by))} · ${new Date(ed[+v].at).toLocaleString()}</p>`+dhtml(ed[+v].base||'',ed[+v].text||''):(cur.trim()?md(cur):'<p class="sub">Nothing here yet — write it on the right.</p>');
   const when=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const pick=ed.length?`<label class="vsel">See changes by: <select data-view="${esc(s.id)}"><option value="all" ${v==='all'?'selected':''}>All changes so far (${editors(s).length} ${editors(s).length===1?'person':'people'})</option>${ed.map((e,i)=>`<option value="${i}" ${v===String(i)?'selected':''}>${esc(nm(e.by))} · ${esc(when(e.at))}</option>`).reverse().join('')}</select></label>`:`<label class="vsel">See changes by: <select disabled><option>No changes submitted yet</option></select></label>`;
-  return `<div class="erow" id="e-${esc(s.id)}">${ask}<div class="lcol">${pick}<div class="page"><h4 class="pt">${esc(head)}</h4>${left}${imgView(s)}${docView(s)}</div></div>
+  return `<div class="erow" id="e-${esc(s.id)}">${ask}<div class="lcol"><div class="row lhead">${pick}${pgBtn(s)}</div><div class="page"><h4 class="pt">${esc(head)}</h4>${left}${imgView(s)}${docView(s)}</div></div>
   <div class="ebox ${s.exclude?'ex':''}"><div class="tbar" role="toolbar" aria-label="Formatting">${TB.map(([c,l,t])=>`<button type="button" data-rte="${c}" title="${t}">${l}</button>`).join('')}</div>
   ${lockedBy(s)?`<div class="lock">${esc(nm(lockedBy(s)))} is editing this section right now — wait for them to finish.</div>`:''}<div class="rte page" contenteditable="${lockedBy(s)?'false':'true'}" data-ed="draftText" data-sid="${esc(s.id)}" role="textbox" aria-multiline="true" aria-label="Edit ${esc(head)}">${dr.trim()?md(dr):'<p><br></p>'}</div>
   <div class="row"><label class="mini"><input type="checkbox" data-ck="ok" data-sid="${esc(s.id)}" ${ok?'checked':''}> Good to go — no changes</label>
@@ -361,7 +363,7 @@ function vSec(s,r){const lb=S.lib.find(l=>l.id===s.libraryId);const cur=s.curren
  <div class="ti"><input id="f-num" value="${esc(s.num||'')}" aria-label="Number"><input id="f-title" class="t" value="${esc(s.title||'')}" aria-label="Title">
  <select id="f-level" aria-label="Level"><option value="1" ${s.level===1?'selected':''}>Section (new page)</option><option value="2" ${s.level!==1?'selected':''}>Subsection</option></select></div>
  <div class="row sub"><span>Status <i class="chip st-${esc(s.status||'todo')}">${ST[s.status]||ST.todo}</i></span>
- <span>Library: ${lb?`<a href="#library" data-act="openLib" data-id="${esc(lb.id)}">${esc(lb.title)}</a> · checked ${ago(lb.reviewedAt)}`:'<b class="flag" style="color:var(--redt)">none — new content</b>'}</span>
+ <span>Library: ${lb?`<a href="#library" data-act="openLib" data-id="${esc(lb.id)}">${esc(lb.title)}</a> · checked ${ago(lb.reviewedAt)}`:'<b class="flag" style="color:var(--redt)">none — new content</b>'}</span>${pgBtn(s)}
  ${s.copiedNote?`<span>${esc(s.copiedNote)}</span>`:''}${s.editedBy?`<span>Last edit ${esc(nm(s.editedBy))}, ${ago(s.editedAt)}</span>`:''}<button data-act="up">Move up</button><button data-act="down">Move down</button><button data-act="delSec">Remove</button></div>
  <div class="row"><label class="f" style="flex:0 1 200px">RFP question<input id="f-ref" value="${esc(s.rfpRef||'')}" placeholder="e.g. Q6"></label></div>
  ${s.ask?`<details ${s.status!=='approved'?'open':''}><summary class="sub">What the RFP asks</summary><div class="ask">${esc(s.ask)}</div></details>`:''}
@@ -372,12 +374,15 @@ function vSec(s,r){const lb=S.lib.find(l=>l.id===s.libraryId);const cur=s.curren
  <nav class="tabs">${[['write','Write'],['review','Review & approve'],['preview','Preview']].map(([k,l])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-t="${k}">${l}</button>`).join('')}</nav>
  <div class="tb">${S.tab==='review'?vReview(s,r,cur,dr):S.tab==='preview'?`<div class="prev">${md(fill(textOf(s),r))}</div>`:vWrite(s,r,cur,dr,live)}</div></div>`}
 
+function srcPages(o){const lb=o&&('body' in o)?o:S.lib.find(l=>l.id===o?.libraryId);return (lb&&lb.pages)||[]}
+function pgBtn(o){const pg=srcPages(o);if(!pg.length)return '';const lb=('body' in o)?o:S.lib.find(l=>l.id===o.libraryId);
+ return `<button class="pgbtn" data-act="pgview" data-lid="${esc(lb.id)}" title="Show the page as it was printed">See it in the ${esc(pg[0].label||'original')} (p. ${pg.map(x=>x.page).join(', ')})</button>`}
 function imgView(s){const im=s.images||[];if(!im.length)return '';return `<div class="iview">${im.map(m=>`<figure><img data-thumb="${esc(m.itemId||'')}" alt="${esc(m.caption||m.name)}"><figcaption>${esc(m.caption||m.name)}</figcaption></figure>`).join('')}</div>`}
 function imgEdit(o,kind){if(!S.files)return '';const im=o.images||[];kind=kind||'sec';const k=`data-k="${kind}" data-oid="${esc(o.id)}"`;
  const lb=kind==='sec'?S.lib.find(l=>l.id===o.libraryId):null;const libNew=lb?(lb.images||[]).filter(m=>!im.some(x=>x.itemId===m.itemId)):[];
  return `<div class="imgs"><div class="row"><b style="font-size:14px">Images</b><span class="sub">${kind==='lib'?'used wherever this entry is pulled in':'placed after the text, in this order'}</span></div>
  ${im.length?`<div class="ilist">${im.map((m,i)=>`<figure class="ifig"><img data-thumb="${esc(m.itemId||'')}" alt="">${m.lowres?'<span class="lowres">Low-res, replace with original</span>':''}<input data-icap="${i}" ${k} value="${esc(m.caption||'')}" placeholder="Caption (optional)" aria-label="Caption for ${esc(m.name)}"><div class="sub">${esc(m.name)} · ${esc(nm(m.by))}</div><div class="row"><label class="ibtn sm">Replace<input type="file" accept="image/*" data-irep="${i}" ${k} hidden></label>${i?`<button data-act="imove" ${k} data-i="${i}">Move up</button>`:''}<button data-act="iopen" data-id="${esc(m.itemId||'')}">Open</button><button data-act="idel" ${k} data-i="${i}">Remove</button></div></figure>`).join('')}</div>`:''}
- <div class="row"><label class="ibtn">Add image<input type="file" accept="image/*" multiple data-iup="1" ${k} hidden></label><button data-act="ipick" ${k}>Pick from uploaded images</button>${libNew.length?`<button data-act="iuselib" ${k}>Add the library's ${libNew.length} image${libNew.length>1?'s':''}</button>`:''}</div></div>`}
+ <div class="row"><label class="ibtn">Add image<input type="file" accept="image/*" multiple data-iup="1" ${k} hidden></label>${libNew.length?`<button data-act="iuselib" ${k}>Add the library's ${libNew.length} image${libNew.length>1?'s':''}</button>`:''}</div></div>`}
 const DOCT=['COI','Letter of credit','Bond','Insurance','License','Financial statement','Other'];
 const guessType=n=>/coi|certificate of insurance|acord/i.test(n)?'COI':/letter of credit|\bloc\b/i.test(n)?'Letter of credit':/bond/i.test(n)?'Bond':/insur/i.test(n)?'Insurance':/licen/i.test(n)?'License':/financ|statement|audit/i.test(n)?'Financial statement':'Other';
 function docView(s){const ds=s.docs||[];if(!ds.length)return '';return `<div class="dview"><div class="sub">Attached documents</div>${ds.map(m=>`<div><span class="chip">${esc(m.type||'Other')}</span> ${esc(m.name)}</div>`).join('')}</div>`}
@@ -443,7 +448,7 @@ function vLibEd(l){return `<div class="sec"><div class="sh"><div class="cols"><l
  <div class="row"><button class="primary" data-act="lsave">Save library entry</button><button data-act="luse">Add to a response</button><button data-act="ldel">Delete</button>
  <span class="sub">Source: ${esc(l.source||'—')} · Last saved ${l.updatedBy?esc(nm(l.updatedBy))+', ':''}${ago(l.updatedAt)}</span></div>
  ${(l.suggestions||[]).map((g,i)=>`<div class="gap"><b>Suggested edit</b> from ${esc(g.from||'a response')} by ${esc(nm(g.by))}, ${ago(g.at)}${g.note?' — '+esc(g.note):''}<div class="dv" style="margin:8px 0">${esc(g.text)}</div><div class="row"><button data-act="sugAdd" data-i="${i}">Append to text above</button><button data-act="sugDel" data-i="${i}">Dismiss</button></div></div>`).join('')}
- ${S.files?imgEdit(l,'lib'):''}${S.docs?docEdit(l,'lib'):''}
+ ${pgBtn(l)}${S.files?imgEdit(l,'lib'):''}${S.docs?docEdit(l,'lib'):''}
  <div class="prev"><h4>Preview</h4>${md(l.body)}${imgView(l)}</div>
  ${(l.history||[]).length?`<details><summary class="sub">Earlier versions (${l.history.length})</summary>${l.history.map((h,i)=>`<div class="dv" style="margin-top:8px"><h5>${day(h.at)} · ${esc(nm(h.by))}</h5>${esc(h.body)}<div class="row"><button data-act="lrestore" data-i="${i}">Put this version in the editor</button></div></div>`).join('')}</details>`:''}</div></div>`}
 
@@ -458,6 +463,11 @@ function vHelp(){return `<div class="card help"><h2 style="font-size:28px;text-t
 <p class="sub">Anyone who signs in with a Bailey-Harris Microsoft 365 account can edit. Changes save to SharePoint and show for everyone within about 20 seconds. Images are kept in the RfpImages library on the Dashboard site, one folder per response.</p></div>`}
 
 /* ---------- modals ---------- */
+const pgCache=new Map();
+async function pageUrl(c){const k=c.itemId||c.key;if(pgCache.has(k))return pgCache.get(k);let u;
+ if(c.itemId){if(!S.files?.img)throw new Error('pages are stored in SharePoint; open the dashboard version');u=await S.files.img(c.itemId)}
+ else{const sn=await S.db.doc('pages/'+c.key).get();const d=sn.exists?sn.data():null;if(!d?.dataUrl)throw new Error('the page image has not been imported here');u=d.dataUrl}
+ pgCache.set(k,u);return u}
 function modal(h){$('#mbox').innerHTML=h+'<div class="row"><button data-act="mclose">Close</button></div>';$('#modal').classList.add('on')}
 const mclose=()=>$('#modal').classList.remove('on');
 /* ---------- reading an RFP PDF ---------- */
@@ -552,6 +562,13 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='mode'){await flush();S.mode=b.dataset.m;if(S.mode==='setup'&&(resp()?.rfpDocs||[]).length)S.showRfp=true;render(true);scrollTo(0,0);return}
  if(a==='sel'){await flush();S.sid=b.dataset.id;S.tab='write';render(true);return}
  if(a==='tab'){await flush();S.tab=b.dataset.t;render(true);return}
+ if(a==='pgview'||a==='pgnext'||a==='pgprev'){if(a==='pgview')S._pg={lid:b.dataset.lid,i:0};const P=S._pg;const l=S.lib.find(x=>x.id===P.lid);const pg=(l&&l.pages)||[];if(!pg.length)return;
+  if(a==='pgnext')P.i=Math.min(pg.length-1,P.i+1);if(a==='pgprev')P.i=Math.max(0,P.i-1);const c=pg[P.i];
+  modal(`<h2>${esc(c.label||'Original')} · page ${esc(c.page)}</h2><div class="sub">${esc(c.source||'')} — as printed, for reference: ${esc(l.title)}</div>
+  ${pg.length>1?`<div class="row"><button data-act="pgprev" ${P.i?'':'disabled'}>Previous page</button><span class="sub">${P.i+1} of ${pg.length}</span><button data-act="pgnext" ${P.i<pg.length-1?'':'disabled'}>Next page</button></div>`:''}
+  <div class="pgwrap"><img id="m-pg" alt="Page ${esc(c.page)} of the ${esc(c.label||'original')}"><div class="sub" id="m-pgmsg">Loading the page…</div></div><div class="row"><button data-act="pgfull">Open full size</button></div>`);
+  try{const u=await pageUrl(c);const im=$('#m-pg');if(im&&S._pg===P&&pg[P.i]===c){im.src=u;$('#m-pgmsg').remove()}}catch(e){const m=$('#m-pgmsg');if(m)m.textContent='Could not load the page: '+(e.message||e)}return}
+ if(a==='pgfull'){const im=$('#m-pg');if(im&&im.src){const w=window.open('','_blank');if(w){w.document.title='Page';w.document.body.style.margin='0';const i=w.document.createElement('img');i.src=im.src;i.style.maxWidth='100%';w.document.body.appendChild(i)}}return}
  if(a==='mclose'){mclose();return}
  if(a==='newResp'){modal(respForm(null,'New response','createResp'));return}
  if(a==='createResp'||a==='dupResp'){const f=readForm(),src=$('#m-src')?.value,mode=$('#m-mode')?.value||'lib';const id='r-'+fname(f.tokens.ClientShort||f.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,24)+'-'+Date.now().toString(36).slice(-4);
@@ -606,11 +623,19 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='fullBackup'){if(!S.dl){toast('Downloads are not available here.');return}b.disabled=true;b.textContent='Collecting…';try{const strip=o=>{const{id,...d}=o;return d};const out={kind:'rfp-builder-backup',at:new Date().toISOString(),library:S.lib.map(l=>({id:l.id,data:strip(l)})),responses:[]};
   for(const x of S.resps){const secs=await srcSecs(x.id);out.responses.push({id:x.id,data:strip(x),sections:secs.map(s=>({id:s.id,data:strip(s)}))})}
   await S.dl.save({filename:'RFP builder backup '+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify(out,null,1)})}catch(e){if(e?.code!=='declined')toast('Backup failed: '+(e?.message||e?.code))}b.disabled=false;b.textContent='Download everything (backup)';return}
- if(a==='importOpen'){modal(`<h2>Import a backup file</h2><div class="sub">Use a file from "Download everything (backup)", a single response's "Download backup (.json)", or an image import file. Entries with the same ID are replaced; nothing else is deleted.</div><input type="file" id="m-file" accept=".json,application/json"><div class="row"><button class="red" data-act="importGo">Import</button><span class="sub" id="m-prog"></span></div>`);return}
+ if(a==='importOpen'){modal(`<h2>Import a backup file</h2><div class="sub">Use a file from "Download everything (backup)", a single response's "Download backup (.json)", or an image or page import file. Entries with the same ID are replaced; nothing else is deleted.</div><input type="file" id="m-file" accept=".json,application/json"><div class="row"><button class="red" data-act="importGo">Import</button><span class="sub" id="m-prog"></span></div>`);return}
  if(a==='importGo'){const f=$('#m-file').files[0];if(!f)return;let j;try{j=JSON.parse(await f.text())}catch{toast('That file is not a backup.');return}
   const remap=o=>{if(typeof o==='string')return /^u_[A-Za-z0-9_-]{10,}$/.test(o)&&S.me?S.me:o;if(Array.isArray(o))return o.map(remap);if(o&&typeof o==='object'){const n={};for(const[k,v]of Object.entries(o))n[/^u_[A-Za-z0-9_-]{10,}$/.test(k)&&S.me?S.me:k]=remap(v);return n}return o};
   const jobs=[];if(j.kind==='rfp-builder-backup'){(j.library||[]).forEach(l=>jobs.push(['library/'+l.id,l.data]));(j.responses||[]).forEach(r=>{jobs.push(['responses/'+r.id,r.data]);(r.sections||[]).forEach(s=>jobs.push(['responses/'+r.id+'/sections/'+s.id,s.data]))})}
   else if(j.response&&j.sections){const{id,...rd}=j.response;jobs.push(['responses/'+id,rd]);j.sections.forEach(s=>{const{id:sid,...sd}=s;jobs.push(['responses/'+id+'/sections/'+sid,sd])})}
+  if(j.kind==='rfp-builder-pages'){b.disabled=true;let n=0,bad=0;const byLib={};
+   for(const it of (j.items||[])){try{let ref;const base={page:it.page,name:it.name,label:j.label||'original',source:j.source||''};
+     if(S.files){const bl=await (await fetch(it.dataUrl)).blob();const u=await S.files.upload(new File([bl],it.name,{type:bl.type||'image/jpeg'}),'library-pages');ref={...base,itemId:u.itemId}}
+     else{const key=it.name.replace(/\.[a-z]+$/i,'').replace(/[^\w-]/g,'-');await put('pages/'+key,{dataUrl:it.dataUrl,page:it.page,name:it.name,source:j.source||''});ref={...base,key}}
+     for(const id of it.libs||[])(byLib[id]=byLib[id]||[]).push(ref)}catch{bad++}n++;const pg=$('#m-prog');if(pg)pg.textContent='Page '+n+' of '+j.items.length+(bad?' · '+bad+' failed':'')}
+   let miss=0;for(const[id,add]of Object.entries(byLib)){const l=S.lib.find(x=>x.id===id);if(!l){miss++;continue}const keep=(l.pages||[]).filter(x=>!add.some(y=>y.source===x.source&&y.page===x.page));
+    await up('library/'+id,{pages:[...keep,...add].sort((a,c)=>(a.source===c.source?a.page-c.page:0))})}
+   toast('Linked '+(n-bad)+' pages to '+(Object.keys(byLib).length-miss)+' library entries'+(bad?', '+bad+' failed':'')+(miss?' ('+miss+' entries not found — import the content backup first)':'')+'.');mclose();return}
   if(j.kind==='rfp-builder-images'){if(!S.files){toast('Images can only be imported on the dashboard version.');return}b.disabled=true;let n=0,bad=0;const byLib={};
    for(const it of (j.items||[])){try{const bl=await (await fetch(it.dataUrl)).blob();const f=new File([bl],it.name,{type:bl.type||'image/jpeg'});const u=await S.files.upload(f,'library');
     (byLib[it.library]=byLib[it.library]||[]).push({id:rid('img'),itemId:u.itemId,name:u.name,path:u.path,caption:it.caption||'',by:S.me,at:Date.now(),lowres:!!it.lowres})}catch{bad++}n++;const pg=$('#m-prog');if(pg)pg.textContent='Uploaded '+n+' of '+j.items.length+(bad?' · '+bad+' failed':'')}
@@ -868,10 +893,11 @@ function makeFiles(o){const base='https://graph.microsoft.com/v1.0';let drive=nu
    const u=URL.createObjectURL(b.type==='application/pdf'?b:new Blob([b],{type:'application/pdf'}));views.set(id,u);return u}
   catch(e){const p=await fetch(base+'/drives/'+dr+'/items/'+id+'/preview',{method:'POST',headers:await H({'Content-Type':'application/json'}),body:'{}'});
    if(!p.ok)throw new Error('SharePoint could not preview it (HTTP '+p.status+')');const u=(await p.json()).getUrl;if(!u)throw new Error('no preview');views.set(id,u);return u}}
+ const imgs=new Map();async function img(id){if(imgs.has(id))return imgs.get(id);const dr=await d();const r=await fetch(base+'/drives/'+dr+'/items/'+id+'/content',{headers:await H()});if(!r.ok)throw new Error('HTTP '+r.status);const u=URL.createObjectURL(await r.blob());imgs.set(id,u);return u}
  async function open(id){const dr=await d();const r=await fetch(base+'/drives/'+dr+'/items/'+id+'?$select=webUrl',{headers:await H()});if(!r.ok)throw new Error('HTTP '+r.status);return(await r.json()).webUrl}
  async function list(folder){const dr=await d();const r=await fetch(base+'/drives/'+dr+'/root:/'+seg(String(folder).replace(/[^\w-]/g,'-'))+':/children?$select=id,name,file&$top=999',{headers:await H()});
   if(r.status===404)return[];if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();return(j.value||[]).filter(x=>x.file&&/^image\//.test(x.file.mimeType||'')).map(x=>({itemId:x.id,name:x.name}))}
- return{upload,thumb,open,view,list}}
+ return{upload,thumb,open,view,list,img}}
 
 /* names come from the M365 sign-in: ids are lower-case UPNs, so a colleague who has
    never opened the page still reads as "First Last" */
