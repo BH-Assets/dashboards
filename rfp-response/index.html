@@ -136,6 +136,14 @@ mark.hl{background:#ffe58a;color:inherit}
 .onote{font-size:13.5px;background:var(--soft);border-left:3px solid var(--band);padding:6px 10px}
 .lcol{display:grid;gap:6px;align-content:start}.vsel{font-size:13.5px;display:flex;gap:8px;align-items:center}.vsel select{width:auto;min-height:34px;padding:4px 8px;font-size:14px}
 .dtext{white-space:pre-wrap}.dtext ins{background:#d6f1df;text-decoration:none}.dtext del{background:#fbdada;color:#7a1d1f}
+.imgs{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.ilist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.ifig{margin:0;display:grid;gap:5px;border:1px solid var(--line);padding:8px;background:var(--panel)}
+.ifig img,.iview img{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--soft);display:block}
+.ifig input{min-height:34px;font-size:14px;padding:4px 8px}.ifig button{min-height:30px;padding:2px 8px;font-size:12.5px}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600;font-size:14px;width:max-content}
+.ibtn:focus-within{outline:2px solid var(--red);outline-offset:2px}
+.iview{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}.iview figure{margin:0}.iview figcaption{font-size:12.5px;color:#625c5c;margin-top:4px}
 .mini{display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer}.mini input{width:18px;height:18px;min-height:0;accent-color:var(--red)}
 @media(max-width:760px){.ehead{display:none}.erow{grid-template-columns:minmax(0,1fr)}.page{padding:18px}}
 #modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:20;overflow:auto}
@@ -154,7 +162,7 @@ mark.hl{background:#ffe58a;color:inherit}
 const ST={todo:'Not started',editing:'In progress',review:'Ready for review',ok:'Good to go',returned:'Sent back',approved:'Approved'};
 const CATS=['Cover & Intro','Experience','Preconstruction','Team','Team Resumes','Construction Approach','Quality & Trade Partners','Contract & Fees','Company','Other'];
 const TOK=[['Client','Full client name'],['ClientShort','Short client name'],['Project','Project name'],['Location','Project city, state'],['MarketCity','Local market city'],['Contact','Addressee'],['ContactTitle','Addressee title'],['Date','Letter date']];
-const DEFST={sec:'Section Head',sub:'Subsection Head',body:'Body',head:'Body Subhead',bullet:'Bullet',num:'Numbered',th:'Table Head',td:'Table Body',q:'RFP Callout',bold:'Bold',it:'Italic',hl:'Highlight'};
+const DEFST={img:'Image Placeholder',cap:'Caption',sec:'Section Head',sub:'Subsection Head',body:'Body',head:'Body Subhead',bullet:'Bullet',num:'Numbered',th:'Table Head',td:'Table Body',q:'RFP Callout',bold:'Bold',it:'Italic',hl:'Highlight'};
 const S={views:{},db:null,user:null,dl:null,me:null,lib:[],resps:[],secs:[],rid:null,sid:null,lid:null,tab:'write',mine:false,q:'',names:{},unsub:null,ro:false,pulled:new Set()};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -216,7 +224,8 @@ function tagged(r,secs,st){const E=s=>s.replace(/\\/g,'\\\\').replace(/</g,'\\<'
   if(st.withQ&&s.rfpRef)L.push(P(st.q,I('Answer to '+s.rfpRef)));
   const b=blocks(fill(textOf(s),r));let first=true,prevTr=false;
   for(const x of b){if(x.k==='tr'){L.push(P(prevTr?st.td:st.th,x.cells.map(I).join('\t')));prevTr=true;continue}prevTr=false;
-   L.push(P(x.k==='h'?st.head:x.k==='li'?st.bullet:x.k==='ol'?(st.num||DEFST.num):st.body,I(x.text)))}}
+   L.push(P(x.k==='h'?st.head:x.k==='li'?st.bullet:x.k==='ol'?(st.num||DEFST.num):st.body,I(x.text)))}
+  for(const m of (s.images||[])){L.push(P(st.img||DEFST.img,E('[IMAGE: '+m.name+']')));if(m.caption)L.push(P(st.cap||DEFST.cap,I(m.caption)))}}
  return L.join('\r\n')}
 function toMd(root){const out=[];
  const wrap=(x,m)=>{const t=x.trim();if(!t)return x;return x.match(/^\s*/)[0]+m+t+m+x.match(/\s*$/)[0]};
@@ -243,7 +252,7 @@ function busy(){const a=document.activeElement;return a&&a.closest&&a.closest('#
 function render(force){if(!force&&busy()){renderOutline();return}
  const a=$('#app');if(!S.db&&S.view!=='help'){return}
  a.innerHTML=S.view==='lib'?vLib():S.view==='resp'?vResp():S.view==='help'?vHelp():vHome();after()}
-function after(){document.querySelectorAll('.ebox textarea').forEach(grow);if(S.view==='resp')names([...S.secs.map(s=>s.assignee),...S.secs.map(s=>s.editedBy),...S.secs.map(s=>s.okBy),...S.secs.map(s=>s.exclude?.by),...S.secs.map(s=>s.editingBy),...S.secs.flatMap(s=>(s.edits||[]).map(e=>e.by)),...S.secs.flatMap(s=>Object.keys(s.notesBy||{}))]);if(S.view==='lib')names(S.lib.flatMap(l=>[l.updatedBy,l.reviewedBy]));if(S.view==='home')names(S.resps.map(r=>r.createdBy))}
+function after(){loadThumbs();document.querySelectorAll('.ebox textarea').forEach(grow);if(S.view==='resp')names([...S.secs.map(s=>s.assignee),...S.secs.map(s=>s.editedBy),...S.secs.map(s=>s.okBy),...S.secs.map(s=>s.exclude?.by),...S.secs.map(s=>s.editingBy),...S.secs.flatMap(s=>(s.edits||[]).map(e=>e.by)),...S.secs.flatMap(s=>Object.keys(s.notesBy||{}))]);if(S.view==='lib')names(S.lib.flatMap(l=>[l.updatedBy,l.reviewedBy]));if(S.view==='home')names(S.resps.map(r=>r.createdBy))}
 
 function vHome(){const rs=[...S.resps].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
  return `<div class="lead"><div><h2>Responses</h2><div class="sub">One workspace per RFP / RFQ. Sections come from the library; writers edit, marketing approves, then export for InDesign.</div></div>
@@ -269,7 +278,7 @@ function vEdit(r){const live=S.secs.filter(s=>!s.dropped);const done=live.filter
   const left=v==='all'?dhtml(cur,dr):v!=='cur'&&ed[+v]?`<p class="sub">${esc(nm(ed[+v].by))} · ${new Date(ed[+v].at).toLocaleString()}</p>`+dhtml(ed[+v].base||'',ed[+v].text||''):(cur.trim()?md(cur):'<p class="sub">Nothing here yet — write it on the right.</p>');
   const when=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const pick=ed.length?`<label class="vsel">See changes by: <select data-view="${esc(s.id)}"><option value="all" ${v==='all'?'selected':''}>All changes so far (${editors(s).length} ${editors(s).length===1?'person':'people'})</option>${ed.map((e,i)=>`<option value="${i}" ${v===String(i)?'selected':''}>${esc(nm(e.by))} · ${esc(when(e.at))}</option>`).reverse().join('')}</select></label>`:`<label class="vsel">See changes by: <select disabled><option>No changes submitted yet</option></select></label>`;
-  return `<div class="erow" id="e-${esc(s.id)}">${ask}<div class="lcol">${pick}<div class="page"><h4 class="pt">${esc(head)}</h4>${left}</div></div>
+  return `<div class="erow" id="e-${esc(s.id)}">${ask}<div class="lcol">${pick}<div class="page"><h4 class="pt">${esc(head)}</h4>${left}${imgView(s)}</div></div>
   <div class="ebox ${s.exclude?'ex':''}"><div class="tbar" role="toolbar" aria-label="Formatting">${TB.map(([c,l,t])=>`<button type="button" data-rte="${c}" title="${t}">${l}</button>`).join('')}</div>
   ${lockedBy(s)?`<div class="lock">${esc(nm(lockedBy(s)))} is editing this section right now — wait for them to finish.</div>`:''}<div class="rte page" contenteditable="${lockedBy(s)?'false':'true'}" data-ed="draftText" data-sid="${esc(s.id)}" role="textbox" aria-multiline="true" aria-label="Edit ${esc(head)}">${dr.trim()?md(dr):'<p><br></p>'}</div>
   <div class="row"><label class="mini"><input type="checkbox" data-ck="ok" data-sid="${esc(s.id)}" ${ok?'checked':''}> Good to go — no changes</label>
@@ -277,6 +286,7 @@ function vEdit(r){const live=S.secs.filter(s=>!s.dropped);const done=live.filter
   <span class="sub" data-st="${esc(s.id)}">${dr!==cur?'Edited':''}</span></div>
   ${notesOf(s).filter(([k])=>k!==S.me).map(([k,v])=>`<div class="onote"><b>${esc(nm(k))}:</b> ${esc(v)}</div>`).join('')}
   <input data-ed="notes" data-sid="${esc(s.id)}" value="${esc(s.notesBy?.[S.me]??(s.editedBy===S.me?s.notes||'':''))}" placeholder="Your note to marketing (optional)">
+  ${imgEdit(s)}
   ${editors(s).length?`<div class="sub">Changed by ${editors(s).map(i=>esc(nm(i))).join(', ')} · last ${ago(s.editedAt)}</div>`:''}</div></div>`}).join('')}`}
 function vResp(){const r=resp();if(!r)return`<div class="card">${S.resps.length?'This response was not found.':'Loading…'} <a href="#">Back to responses</a></div>`;
  if(S.mode!=='setup')return vEdit(r);
@@ -315,6 +325,14 @@ function vSec(s,r){const lb=S.lib.find(l=>l.id===s.libraryId);const cur=s.curren
  <nav class="tabs">${[['write','Write'],['review','Review & approve'],['preview','Preview']].map(([k,l])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-t="${k}">${l}</button>`).join('')}</nav>
  <div class="tb">${S.tab==='review'?vReview(s,r,cur,dr):S.tab==='preview'?`<div class="prev">${md(fill(textOf(s),r))}</div>`:vWrite(s,r,cur,dr,live)}</div></div>`}
 
+function imgView(s){const im=s.images||[];if(!im.length)return '';return `<div class="iview">${im.map(m=>`<figure><img data-thumb="${esc(m.itemId||'')}" alt="${esc(m.caption||m.name)}"><figcaption>${esc(m.caption||m.name)}</figcaption></figure>`).join('')}</div>`}
+function imgEdit(s){if(!S.files)return '';const im=s.images||[];
+ return `<div class="imgs"><div class="row"><b style="font-size:14px">Images</b><span class="sub">placed after the text, in this order</span></div>
+ ${im.length?`<div class="ilist">${im.map((m,i)=>`<figure class="ifig"><img data-thumb="${esc(m.itemId||'')}" alt=""><input data-icap="${i}" data-sid="${esc(s.id)}" value="${esc(m.caption||'')}" placeholder="Caption (optional)" aria-label="Caption for ${esc(m.name)}"><div class="sub">${esc(m.name)} · ${esc(nm(m.by))}</div><div class="row">${i?`<button data-act="imove" data-sid="${esc(s.id)}" data-i="${i}" title="Move earlier">Move up</button>`:''}<button data-act="iopen" data-id="${esc(m.itemId||'')}">Open</button><button data-act="idel" data-sid="${esc(s.id)}" data-i="${i}">Remove</button></div></figure>`).join('')}</div>`:''}
+ <label class="ibtn">Add image<input type="file" accept="image/*" multiple data-iup="${esc(s.id)}" hidden></label></div>`}
+async function loadThumbs(){if(!S.files)return;for(const el of document.querySelectorAll('img[data-thumb]:not([src])')){const id=el.dataset.thumb;if(!id)continue;try{el.src=await S.files.thumb(id)}catch{el.alt='Image could not load';el.src='data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}
+async function imgLog(s,note,images){const t=s.draftText??s.currentText??'';const ed=[...(s.edits||[]),{by:S.me,at:Date.now(),base:t,text:t,note}].slice(-20);
+ const d={images,edits:ed,editedBy:S.me,editedAt:Date.now()};if(['todo','ok','returned'].includes(s.status||'todo'))d.status='editing';await up(sp(s.id),d)}
 function vWrite(s,r,cur,dr,live){const pl=s.placement||'';
  return `<label class="f">Section text <small>Edit here — text wraps freely. Blank line = new paragraph · "- " bullet · "## " subhead · "| a | b |" table row · **bold** · [CONFIRM: …] for numbers to check</small>
  <textarea id="f-draft" rows="20" ${live?'readonly':''}>${esc(dr)}</textarea></label>
@@ -330,9 +348,10 @@ function vReview(s,r,cur,dr){const d=diff(cur,dr);let L='',R='',add=0,del=0;
  for(const[t,x]of d){const e=esc(x);if(t==='=')(L+=e,R+=e);else if(t==='-'){L+='<del>'+e+'</del>';del+=x.trim()?x.trim().split(/\s+/).length:0}else{R+='<ins>'+e+'</ins>';add+=x.trim()?x.trim().split(/\s+/).length:0}}
  const iss=lint(dr,r),pt=S.lib.find(l=>l.id===s.placeTarget);
  return `<div class="row sub"><b>${add} words added, ${del} removed.</b>${s.status==='ok'?' Writer marked this section good to go.':''}</div>
+ ${(s.images||[]).length?`<div><b>Images (${s.images.length})</b>${imgView(s)}</div>`:''}
  <div class="cols"><div class="dv"><h5>Current (library) text</h5>${L||'<span class="sub">Empty — new content.</span>'}</div><div class="dv"><h5>Updated text</h5>${R}</div></div>
  ${notesOf(s).map(([k,v])=>`<div class="ask"><b>Note from ${esc(nm(k))}:</b>\n${esc(v)}</div>`).join('')}
- ${(s.edits||[]).length?`<details open><summary><b>Who changed what</b> (${s.edits.length} change${s.edits.length>1?'s':''} by ${editors(s).map(i=>esc(nm(i))).join(', ')})</summary>${[...s.edits].reverse().map(e=>{let o='';for(const[t,x]of diff(e.base||'',e.text||'')){const q=esc(x);o+=t==='='?(q.length>160?esc(x.slice(0,70))+' … '+esc(x.slice(-70)):q):t==='-'?'<del>'+q+'</del>':'<ins>'+q+'</ins>'}return `<div class="dv" style="margin-top:8px"><h5>${esc(nm(e.by))} · ${new Date(e.at).toLocaleString()}</h5>${o}</div>`}).join('')}</details>`:''}
+ ${(s.edits||[]).length?`<details open><summary><b>Who changed what</b> (${s.edits.length} change${s.edits.length>1?'s':''} by ${editors(s).map(i=>esc(nm(i))).join(', ')})</summary>${[...s.edits].reverse().map(e=>{let o='';if(e.note&&e.base===e.text){o='<i>'+esc(e.note)+'</i>'}else for(const[t,x]of diff(e.base||'',e.text||'')){const q=esc(x);o+=t==='='?(q.length>160?esc(x.slice(0,70))+' … '+esc(x.slice(-70)):q):t==='-'?'<del>'+q+'</del>':'<ins>'+q+'</ins>'}return `<div class="dv" style="margin-top:8px"><h5>${esc(nm(e.by))} · ${new Date(e.at).toLocaleString()}</h5>${o}</div>`}).join('')}</details>`:''}
  ${s.placement==='other'?`<div class="gap">Writer says the new information belongs in <b>${esc(pt?.title||'another library section')}</b>.</div>`:''}
  ${s.placement==='new'?`<div class="gap">Writer suggests a new library section: <b>${esc(s.placeTitle||'untitled')}</b> (${esc(s.placeCat||'Other')}).</div>`:''}
  <div><b>House-style check</b>${iss.length?`<ul class="issues">${iss.map(i=>'<li>'+esc(i)+'</li>').join('')}</ul>`:'<div class="sub">No issues found.</div>'}</div>
@@ -357,7 +376,7 @@ function vLibEd(l){return `<div class="sec"><div class="sh"><div class="cols"><l
  <div class="row"><button class="primary" data-act="lsave">Save library entry</button><button data-act="luse">Add to a response</button><button data-act="ldel">Delete</button>
  <span class="sub">Source: ${esc(l.source||'—')} · Last saved ${l.updatedBy?esc(nm(l.updatedBy))+', ':''}${ago(l.updatedAt)}</span></div>
  ${(l.suggestions||[]).map((g,i)=>`<div class="gap"><b>Suggested edit</b> from ${esc(g.from||'a response')} by ${esc(nm(g.by))}, ${ago(g.at)}${g.note?' — '+esc(g.note):''}<div class="dv" style="margin:8px 0">${esc(g.text)}</div><div class="row"><button data-act="sugAdd" data-i="${i}">Append to text above</button><button data-act="sugDel" data-i="${i}">Dismiss</button></div></div>`).join('')}
- <div class="prev"><h4>Preview</h4>${md(l.body)}</div>
+ <div class="prev"><h4>Preview</h4>${md(l.body)}${imgView(l)}</div>
  ${(l.history||[]).length?`<details><summary class="sub">Earlier versions (${l.history.length})</summary>${l.history.map((h,i)=>`<div class="dv" style="margin-top:8px"><h5>${day(h.at)} · ${esc(nm(h.by))}</h5>${esc(h.body)}<div class="row"><button data-act="lrestore" data-i="${i}">Put this version in the editor</button></div></div>`).join('')}</details>`:''}</div></div>`}
 
 function vHelp(){return `<div class="card help"><h2 style="font-size:28px;text-transform:uppercase;margin-bottom:12px">How it works</h2>
@@ -368,7 +387,7 @@ function vHelp(){return `<div class="card help"><h2 style="font-size:28px;text-t
 <li><b>Marketing reviews</b> current vs updated text side by side with a house-style check, approves, and can push the improved text back into the library — or into a new library entry when it doesn't fit an existing one.</li>
 <li><b>Export for InDesign</b>: a Tagged Text file. In InDesign use <i>File › Place</i> into the first text frame and the copy flows page to page using your template's paragraph styles. Set <i>Section Head</i> to start on a new page. Tables come in as tab-separated rows — select them and use <i>Table › Convert Text to Table</i>.</li>
 <li><b>Next RFP</b>: <i>Copy as new response</i> keeps the structure and re-pulls current library text with the new client's details.</li></ol>
-<p class="sub">Anyone who signs in with a Bailey-Harris Microsoft 365 account can edit. Changes save to SharePoint and show for everyone within about 20 seconds.</p></div>`}
+<p class="sub">Anyone who signs in with a Bailey-Harris Microsoft 365 account can edit. Changes save to SharePoint and show for everyone within about 20 seconds. Images are kept in the RfpImages library on the Dashboard site, one folder per response.</p></div>`}
 
 /* ---------- modals ---------- */
 function modal(h){$('#mbox').innerHTML=h+'<div class="row"><button data-act="mclose">Close</button></div>';$('#modal').classList.add('on')}
@@ -395,7 +414,7 @@ const shortT=s=>{const c=String(s).match(/^([^:\n]{3,45}):/);if(c)return c[1].tr
 /* ---------- data ---------- */
 function subSecs(){S.unsub?.();S.secs=[];if(!S.db||!S.rid)return;
  S.unsub=S.db.collection('responses/'+S.rid+'/sections').orderBy('order').onSnapshot(sn=>{S.secs=sn.docs.map(d=>({id:d.id,...d.data()}));pull();counts();render()},e=>toast('Sections could not load: '+e.message))}
-function pull(){const r=resp();if(!r||!S.lib.length||S.ro)return;for(const s of S.secs){if(s.currentText!=null||!s.libraryId||S.pulled.has(s.id))continue;const l=S.lib.find(x=>x.id===s.libraryId);if(!l)continue;S.pulled.add(s.id);const t=fill(l.body,r);up(sp(s.id),{currentText:t,draftText:s.draftText??t,pulledAt:Date.now()})}}
+function pull(){const r=resp();if(!r||!S.lib.length||S.ro)return;for(const s of S.secs){if(s.currentText!=null||!s.libraryId||S.pulled.has(s.id))continue;const l=S.lib.find(x=>x.id===s.libraryId);if(!l)continue;S.pulled.add(s.id);const t=fill(l.body,r);up(sp(s.id),{currentText:t,draftText:s.draftText??t,pulledAt:Date.now(),...(s.images===undefined&&l.images?{images:l.images}:{})})}}
 function counts(){const r=resp();if(!r)return;const live=S.secs.filter(s=>!s.dropped);const c={total:live.length,approved:live.filter(s=>s.status==='approved'||s.status==='ok').length,review:live.filter(s=>s.status==='review').length,excl:S.secs.filter(s=>s.exclude&&!s.dropped).length};
  const o=r.counts||{};if(o.total!==c.total||o.approved!==c.approved||o.review!==c.review||o.excl!==c.excl)up('responses/'+r.id,{counts:c}).catch(()=>{})}
 const sp=id=>'responses/'+S.rid+'/sections/'+id;
@@ -419,6 +438,9 @@ async function grab(){const s=cs();if(!s||!S.me)return;try{const r=await S.db.do
 
 /* ---------- events ---------- */
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,r=resp(),s=cs();
+ if(a==='iopen'){try{const u=await S.files.open(b.dataset.id);if(u&&/^https:\/\//.test(u))window.open(u,'_blank','noopener')}catch(e){toast('Could not open the image: '+(e.message||e))}return}
+ if(a==='idel'||a==='imove'){const x=S.secs.find(q=>q.id===b.dataset.sid);if(!x)return;const im=[...(x.images||[])];const i=+b.dataset.i;const m=im[i];if(!m)return;
+  if(a==='idel'){im.splice(i,1);await imgLog(x,'Removed image '+m.name,im)}else{[im[i-1],im[i]]=[im[i],im[i-1]];await imgLog(x,'Moved image '+m.name+' earlier',im)}render(true);return}
  if(a==='mode'){await flush();S.mode=b.dataset.m;render(true);scrollTo(0,0);return}
  if(a==='sel'){await flush();S.sid=b.dataset.id;S.tab='write';render(true);return}
  if(a==='tab'){await flush();S.tab=b.dataset.t;render(true);return}
@@ -458,8 +480,8 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='approve'){const c=b.dataset.c,cur=s.currentText??'',dr=s.draftText??cur,fin=c==='current'?cur:dr,mc=$('#f-mc')?.value||'';
   await up(sp(s.id),{status:'approved',finalText:fin,finalChoice:c==='current'?'current':'updated',approvedBy:S.me,approvedAt:Date.now(),mComment:mc});
   const body=untoken(fin,r);
-  if(c==='lib'){const l=S.lib.find(x=>x.id===s.libraryId);if(l){await up('library/'+l.id,{body,updatedAt:Date.now(),updatedBy:S.me,reviewedAt:Date.now(),reviewedBy:S.me,history:[{body:l.body,at:l.updatedAt||0,by:l.updatedBy||null},...(l.history||[])].slice(0,5)});toast('Approved and library updated.')}}
-  else if(c==='newlib'){const id=rid('lib');await put('library/'+id,{title:s.placeTitle||s.title||'New section',cat:s.placeCat||S.lib.find(x=>x.id===s.libraryId)?.cat||'Other',tags:[],body,source:r.name,updatedAt:Date.now(),updatedBy:S.me,reviewedAt:Date.now(),reviewedBy:S.me});await up(sp(s.id),{libraryId:id});toast('Approved and saved as a new library entry.')}
+  if(c==='lib'){const l=S.lib.find(x=>x.id===s.libraryId);if(l){await up('library/'+l.id,{images:s.images||[],body,updatedAt:Date.now(),updatedBy:S.me,reviewedAt:Date.now(),reviewedBy:S.me,history:[{body:l.body,at:l.updatedAt||0,by:l.updatedBy||null},...(l.history||[])].slice(0,5)});toast('Approved and library updated.')}}
+  else if(c==='newlib'){const id=rid('lib');await put('library/'+id,{images:s.images||[],title:s.placeTitle||s.title||'New section',cat:s.placeCat||S.lib.find(x=>x.id===s.libraryId)?.cat||'Other',tags:[],body,source:r.name,updatedAt:Date.now(),updatedBy:S.me,reviewedAt:Date.now(),reviewedBy:S.me});await up(sp(s.id),{libraryId:id});toast('Approved and saved as a new library entry.')}
   else if(c==='suggest'){const l=S.lib.find(x=>x.id===s.placeTarget);if(l){await up('library/'+l.id,{suggestions:[...(l.suggestions||[]),{text:body,from:r.name+' — '+(s.title||''),note:s.notes||'',by:S.me,at:Date.now()}]});toast('Approved; text sent to the library entry for marketing to merge.')}}
   else toast('Approved.');return}
  if(a==='export'){openExport();return}
@@ -492,7 +514,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='clrAsg'){await up(sp(s.id),{assignee:null});render(true);return}
 });
 async function srcSecs(id){if(id===S.rid)return S.secs;const sn=await S.db.collection('responses/'+id+'/sections').orderBy('order').get();return sn.docs.map(d=>({id:d.id,...d.data()}))}
-function copySec(x,from,to,mode){const base={order:x.order,level:x.level||2,num:x.num||'',title:x.title||'',rfpRef:'',libraryId:x.libraryId||null,status:'todo'};
+function copySec(x,from,to,mode){const base={images:x.images||[],order:x.order,level:x.level||2,num:x.num||'',title:x.title||'',rfpRef:'',libraryId:x.libraryId||null,status:'todo'};
  if(mode==='lib'&&x.libraryId)return base;const lb=S.lib.find(l=>l.id===x.libraryId);const raw=textOf(x)||(lb?fill(lb.body,from):'');const t=fill(untoken(raw,from),to);return{...base,currentText:t,draftText:t,copiedNote:'From '+from.name}}
 document.addEventListener('change',async ev=>{if(ev.target.id!=='m-from')return;const id=ev.target.value,l=$('#m-list');if(!id){l.innerHTML='';return}l.innerHTML='<div class="sub" style="padding:10px">Loading…</div>';
  try{S._pull=(await srcSecs(id)).filter(x=>!x.dropped);l.innerHTML=S._pull.map(x=>`<label><input type="checkbox" value="${esc(x.id)}"><span><b>${esc((x.num?x.num+' ':'')+(x.title||'Untitled'))}</b> <i class="chip st-${esc(x.status||'todo')}">${ST[x.status]||ST.todo}</i><br><span class="sub">${esc(textOf(x).slice(0,140))}…</span></span></label>`).join('')||'<div class="sub" style="padding:10px">No sections.</div>'}catch(e){l.innerHTML='<div class="sub" style="padding:10px">Could not load: '+esc(e.message)+'</div>'}});
@@ -521,6 +543,14 @@ document.addEventListener('focusin',ev=>{if(ev.target.classList?.contains('rte')
 document.addEventListener('focusout',ev=>{if(ev.target.classList?.contains('rte')){clearInterval(LT[ev.target.dataset.sid]);delete LT[ev.target.dataset.sid]}});
 document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset?.ed){if(t.classList.contains('rte')&&!t.isContentEditable)return;edSave(t.dataset.sid,t.dataset.ed,t.classList.contains('rte')?toMd(t):t.value);if(t.classList.contains('rte')){const ck=document.querySelector(`[data-ck="ok"][data-sid="${t.dataset.sid}"]`);if(ck)ck.checked=false}}});
 document.addEventListener('focusout',ev=>{const t=ev.target;if(t.dataset?.ed)edFlush(t.dataset.sid).then(()=>setTimeout(()=>{if(!busy())render()},50))});
+document.addEventListener('change',async ev=>{const t=ev.target;if(!t.dataset?.iup||!S.files)return;const sid=t.dataset.sid||t.dataset.iup;const files=[...t.files];t.value='';
+ for(const f of files){if(!/^image\//.test(f.type)){toast(f.name+' is not an image.');continue}if(f.size>60e6){toast(f.name+' is over 60 MB.');continue}
+  toast('Uploading '+f.name+'…');try{const r=resp();const u=await S.files.upload(f,(r?.id||'unsorted'));const x=S.secs.find(q=>q.id===sid);
+   const im=[...(x.images||[]),{id:rid('img'),itemId:u.itemId,name:u.name,path:u.path,caption:'',by:S.me,at:Date.now()}];await imgLog(x,'Added image '+u.name,im);toast('Added '+u.name+'.')}catch(e){toast('Upload failed: '+(e.message||e))}}
+ render(true)});
+const CT={};document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset?.icap==null)return;const sid=t.dataset.sid,i=+t.dataset.icap,val=t.value;clearTimeout(CT[sid+i]);
+ CT[sid+i]=setTimeout(async()=>{const x=S.secs.find(q=>q.id===sid);if(!x)return;const im=(x.images||[]).map((m,k)=>k===i?{...m,caption:val}:m);await up(sp(sid),{images:im,editedBy:S.me,editedAt:Date.now()})},900)});
+document.addEventListener('focusout',ev=>{if(ev.target.dataset?.icap!=null)setTimeout(()=>{if(!busy())render()},1200)});
 document.addEventListener('change',ev=>{const t=ev.target;if(!t.dataset?.view)return;S.views[t.dataset.view]=t.value;t.blur();render(true)});
 document.addEventListener('change',async ev=>{const t=ev.target;if(!t.dataset?.ck)return;const sid=t.dataset.sid,s=S.secs.find(x=>x.id===sid);await edFlush(sid);
  if(t.dataset.ck==='ok')await up(sp(sid),t.checked?{status:'ok',okBy:S.me,okAt:Date.now(),draftText:s.currentText??''}:{status:'editing',okBy:null,okAt:null});
@@ -555,15 +585,17 @@ function openExport(){const r=resp(),st={...DEFST,withQ:true,...r.styles};const 
  <div class="${notA.length||req.length?'gap':'sub'}">${notA.length?`<b>${notA.length} sections are not approved yet</b> — their latest draft will be used: ${notA.map(x=>esc((x.num?x.num+' ':'')+x.title)).join(', ')}.<br>`:'All sections approved or marked good to go.<br>'}${req.length?`<b>${req.length} drop requests</b> are undecided and will be included.`:''}</div>
  ${iss.length?`<details><summary><b>${iss.length} sections have house-style flags</b></summary><ul class="issues">${iss.map(([x,f])=>`<li><b>${esc((x.num?x.num+' ':'')+x.title)}</b>: ${f.map(esc).join(' ')}</li>`).join('')}</ul></details>`:''}
  <div><b>Paragraph style names</b><div class="sub">Match these to the styles in your InDesign template so the copy lands fully styled.</div></div>
- <div class="cols">${[['sec','Section heading (start on new page)'],['sub','Subsection heading'],['body','Body text'],['head','Subhead inside text'],['bullet','Bullet'],['num','Numbered list'],['th','Table header row'],['td','Table row'],['q','"Answer to Q#" callout'],['bold','Bold (character style)'],['it','Italic (character style)'],['hl','Highlight (character style)']].map(([k,l])=>`<label class="f">${l}<input id="x-${k}" value="${esc(st[k])}"></label>`).join('')}</div>
+ <div class="cols">${[['sec','Section heading (start on new page)'],['sub','Subsection heading'],['body','Body text'],['head','Subhead inside text'],['bullet','Bullet'],['num','Numbered list'],['th','Table header row'],['td','Table row'],['q','"Answer to Q#" callout'],['img','Image placeholder line'],['cap','Image caption'],['bold','Bold (character style)'],['it','Italic (character style)'],['hl','Highlight (character style)']].map(([k,l])=>`<label class="f">${l}<input id="x-${k}" value="${esc(st[k])}"></label>`).join('')}</div>
  <label class="ck"><input type="checkbox" id="x-withQ" ${st.withQ?'checked':''}><span><b>Add "Answer to Q#" callouts</b><small>One line per section that has an RFP question number.</small></span></label>
- <div class="row"><button class="red" data-act="dl" data-f="tt">Download InDesign Tagged Text (.txt)</button><button data-act="dl" data-f="md">Download plain text (.md)</button><button data-act="dl" data-f="json">Download backup (.json)</button><button data-act="copyAll">Copy all text</button></div>
+ <div class="row"><button class="red" data-act="dl" data-f="tt">Download InDesign Tagged Text (.txt)</button>${S.secs.some(x=>!x.dropped&&(x.images||[]).length)?'<button data-act="dl" data-f="csv">Image list (.csv)</button>':''}<button data-act="dl" data-f="md">Download plain text (.md)</button><button data-act="dl" data-f="json">Download backup (.json)</button><button data-act="copyAll">Copy all text</button></div>
  <div class="sub">In InDesign: File › Place, choose the .txt, tick <i>Show Import Options</i> and <i>Use Typographer's Quotes</i>, then click into the first frame (shift-click to autoflow and add pages).</div>
- <details><summary><b>Read the whole response</b></summary><div class="prev">${live.map(x=>`<h4>${esc((x.num?x.num+' ':'')+(x.title||''))}</h4>${md(fill(textOf(x),r))}`).join('')}</div></details>`)}
+ <details><summary><b>Read the whole response</b></summary><div class="prev">${live.map(x=>`<h4>${esc((x.num?x.num+' ':'')+(x.title||''))}</h4>${md(fill(textOf(x),r))}${imgView(x)}`).join('')}</div></details>`);loadThumbs()}
 async function doExport(f){const r=resp(),st={...DEFST,withQ:true,...r.styles};const live=S.secs.filter(x=>!x.dropped);if(!S.dl){toast('Downloads are not available here — use Copy all text.');return}
  const base=fname(r.name);let file;
  if(f==='tt')file={filename:base+' InDesign.txt',data:utf16(tagged(r,live,st))};
  else if(f==='md')file={filename:base+'.md',data:plain(r,live)};
+ else if(f==='csv'){const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=[['Section','Title','Order','File','Caption','SharePoint location','Added by']];
+  live.forEach(x=>(x.images||[]).forEach((m,i)=>rows.push([x.num||'',x.title||'',i+1,m.name,m.caption||'',m.path?'RfpImages/'+m.path:'',nm(m.by)])));file={filename:base+' images.csv',data:rows.map(r=>r.map(c).join(',')).join('\r\n')}}
  else file={filename:base+' backup.json',data:JSON.stringify({response:r,sections:S.secs},null,1)};
  try{await S.dl.save(file)}catch(e){if(e?.code!=='declined')toast('Download failed: '+(e?.message||e?.code))}}
 
@@ -651,6 +683,27 @@ function makeSpStore(o){
  function collection(coll){return Object.assign(query(coll),{path:coll,doc:id=>doc(coll+'/'+(id||('d'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)))),add:async d=>{const r=doc(coll+'/d'+Date.now().toString(36)+Math.random().toString(36).slice(2,7));await r.set(d);return r}})}
  return{doc,collection}}
 
+
+/* images: one SharePoint document library, a folder per response; thumbnails come from Graph */
+function makeFiles(o){const base='https://graph.microsoft.com/v1.0';let drive=null;const thumbs=new Map();
+ const H=async x=>Object.assign({Authorization:'Bearer '+await o.tok()},x||{});
+ async function d(){if(drive)return drive;const r=await fetch(base+'/sites/'+o.siteId+'/drives?$select=id,name',{headers:await H()});if(!r.ok)throw new Error('Could not read the site libraries (HTTP '+r.status+')');
+  const j=await r.json();const hit=(j.value||[]).find(x=>x.name===o.library);if(!hit)throw new Error('The SharePoint library "'+o.library+'" is not set up yet');return drive=hit.id}
+ const seg=p=>p.split('/').map(encodeURIComponent).join('/');
+ async function upload(file,folder){const dr=await d();const clean=String(file.name).replace(/[^\p{L}\p{N} ._()-]+/gu,'-').replace(/\s+/g,' ').trim()||'image';
+  const path=String(folder).replace(/[^\w-]/g,'-')+'/'+clean;let item;
+  if(file.size<=4*1024*1024){const r=await fetch(base+'/drives/'+dr+'/root:/'+seg(path)+':/content?@microsoft.graph.conflictBehavior=rename',{method:'PUT',headers:await H({'Content-Type':file.type||'application/octet-stream'}),body:file});
+   if(!r.ok)throw new Error(r.status===403?'SharePoint refused the upload (no access to '+o.library+')':'Upload failed (HTTP '+r.status+')');item=await r.json()}
+  else{const s=await fetch(base+'/drives/'+dr+'/root:/'+seg(path)+':/createUploadSession',{method:'POST',headers:await H({'Content-Type':'application/json'}),body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'rename'}})});
+   if(!s.ok)throw new Error('Upload failed (HTTP '+s.status+')');const url=(await s.json()).uploadUrl;const CH=5*1024*1024;
+   for(let i=0;i<file.size;i+=CH){const end=Math.min(i+CH,file.size);const r=await fetch(url,{method:'PUT',headers:{'Content-Range':'bytes '+i+'-'+(end-1)+'/'+file.size},body:file.slice(i,end)});
+    if(!r.ok&&r.status!==202)throw new Error('Upload failed part-way (HTTP '+r.status+')');if(r.status===200||r.status===201)item=await r.json()}}
+  return{itemId:item.id,name:item.name,path:path.split('/')[0]+'/'+item.name}}
+ async function thumb(id){if(thumbs.has(id))return thumbs.get(id);const dr=await d();const r=await fetch(base+'/drives/'+dr+'/items/'+id+'/thumbnails?$select=large',{headers:await H()});
+  if(!r.ok)throw new Error('thumb '+r.status);const j=await r.json();const u=j.value&&j.value[0]&&j.value[0].large&&j.value[0].large.url;if(!u)throw new Error('no thumbnail');thumbs.set(id,u);return u}
+ async function open(id){const dr=await d();const r=await fetch(base+'/drives/'+dr+'/items/'+id+'?$select=webUrl',{headers:await H()});if(!r.ok)throw new Error('HTTP '+r.status);return(await r.json()).webUrl}
+ return{upload,thumb,open}}
+
 /* names come from the M365 sign-in: ids are lower-case UPNs, so a colleague who has
    never opened the page still reads as "First Last" */
 const nameFromUpn=u=>String(u||'').split('@')[0].split(/[._-]+/).filter(Boolean).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
@@ -684,7 +737,7 @@ const dlCap={save:async({filename,data})=>{const b=data instanceof Blob?data:new
  try{const r=await fetch('https://graph.microsoft.com/v1.0/sites/'+CFG.host+':'+CFG.path+'?$select=id',{headers:{Authorization:'Bearer '+await tok()}});
   if(!r.ok){note('Offline');return gate('Could not reach SharePoint','SharePoint returned HTTP '+r.status+' for '+CFG.path+'.')}siteId=(await r.json()).id}
  catch(e){note('Offline');return gate('Could not reach SharePoint',esc(e.message||e))}
- S.db=makeSpStore({tok,siteId,lists:CFG.lists});S.user=makeUserCap(me);S.dl=dlCap;S.me=me.id;
+ S.db=makeSpStore({tok,siteId,lists:CFG.lists});S.files=makeFiles({tok,siteId,library:'RfpImages'});S.user=makeUserCap(me);S.dl=dlCap;S.me=me.id;
  note('Signed in as '+me.name);
  const fail=e=>{if(e&&e.code==='missing'){note('Not set up');gate('The RFP lists are not set up yet',esc(e.message)+'. Run rfp-lists.ps1 (see RFP-DEPLOY.md).')}
   else if(e&&e.code==='forbidden'){note('No access');gate('You do not have access to the RFP lists','SharePoint refused your account.','<p>Ask <a href="mailto:'+CFG.contact+'">'+CFG.contact+'</a> for access.</p>')}
