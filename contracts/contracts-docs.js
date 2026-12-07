@@ -315,9 +315,12 @@
       var xml = fillControls(await zip.file(names[k]).async('string'), d);
       xml = xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function (p) {
         var t = textOf(p);
-        if (!/<<|«/.test(t)) return p;
+        if (!/<<|«|\[\s*(Project|Subcontractor|Vendor)\b/.test(t)) return p;
         var n = t.replace(PH_PROJECT, d.projectNumName || '')
                  .replace(/<<\s*Project City, State\s*>>/gi, d.projectCity || '')
+                 .replace(/\[\s*Project\s*(?:Number\s*(?:&|and|\/)\s*Name|Name\s*(?:&|and|\/)\s*Number|Name)\s*\]/gi, d.projectNumName || '')
+                 .replace(/\[\s*Project (Location|City, State)\s*\]/gi, d.projectCity || '')   // the Attachment F set added 30 Nov 2026 (7 Dec)
+                 .replace(/\[\s*(?:Subcontractor|Vendor)(?:\s*\/\s*(?:Subcontractor|Vendor))?\s*Name\s*\]/gi, d.subName || '')
                  .replace(/<<\s*Subcontractor Name\s*>>/gi, d.subName || '');
         return n === t ? p : setParaText(p, n);
       });

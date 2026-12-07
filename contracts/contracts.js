@@ -20,24 +20,29 @@
     ownerAI: 640766 /* PC: Owner Additional Insureds (flows to Attachment F) */, insReq: 274391, pdfType: 194471, poPdfType: 325741, vendorType: 536773, bhSignatory: 300705, subSignatory: 302837, bond: 526946, riderNeeded: 542583,
     gclExp: 542581 /* GC License Expiration Date */, gclExempt: 544918 /* Exempt (Contractor's License) */ };
   var TYPES = {
-    LF:  { label: 'Long Form', ep: 'work_order_contracts', series: 400, pdf: 'Standard Subcontract', att: ['B', 'C', 'D', 'F-Subcontract', 'G'], rider: 'Approved Subcontract Riders_Longform' },
-    SF:  { label: 'Short Form', ep: 'work_order_contracts', series: 900, pdf: 'Short Form Subcontract', att: ['C', 'F-Subcontract'], rider: 'Approved Subcontract Riders_Shortform' },
+    LF:  { label: 'Long Form', ep: 'work_order_contracts', series: 400, pdf: 'Standard Subcontract', att: ['B', 'C', 'D', 'F-Standard Subcontract', 'G'], rider: 'Approved Subcontract Riders_Longform' },
+    SF:  { label: 'Short Form', ep: 'work_order_contracts', series: 900, pdf: 'Short Form Subcontract', att: ['C', 'F-Low Risk'], rider: 'Approved Subcontract Riders_Shortform' },
     PSA: { label: 'PSA', ep: 'work_order_contracts', series: 100, pdf: 'Professional Services Agreement', att: ['F-PSA'], rider: 'Approved Professional Service Agreement Riders' },
-    POON:{ label: 'PO on site', ep: 'purchase_order_contracts', series: 300, pdf: null, att: ['F-Purchase Order'], rider: 'Approved Purchase Order Riders' },
-    POOFF:{ label: 'PO off site', ep: 'purchase_order_contracts', series: 300, pdf: null, att: ['F-Purchase Order'], rider: 'Approved Purchase Order Riders' }
+    POON:{ label: 'PO on site', ep: 'purchase_order_contracts', series: 300, pdf: null, att: ['F-Purchase Order On-Site'], rider: 'Approved Purchase Order Riders' },
+    POOFF:{ label: 'PO off site', ep: 'purchase_order_contracts', series: 300, pdf: null, att: ['F-Purchase Order Supply Only'], rider: 'Approved Purchase Order Riders' }
   };
   var ATT_FILES = {
     'B': 'Attachment B - Scope of Work.docx', 'C': 'Attachment C - Safety Agreement.docx', 'D': 'Attachment D - OPS.docx',
-    'F-Subcontract': 'Attachment F (NEW)/Attachment F - Subcontract.docx', 'F-PSA': 'Attachment F (NEW)/Attachment F - PSA.docx',
-    'F-Purchase Order': 'Attachment F (NEW)/Attachment F - Purchase Order.docx'
+    /* the Attachment F set added 30 Nov 2026 (Tiffany, 7 Dec: new set only, no fallback to the older Subcontract / PSA / Purchase Order files) */
+    'F-Standard Subcontract': 'Attachment F (NEW)/Attachment F - Standard Subcontract.docx', 'F-Low Risk': 'Attachment F (NEW)/Attachment F - Low Risk.docx',
+    'F-PSA On-Site': 'Attachment F (NEW)/Attachment F - PSA On-Site.docx', 'F-PSA Off-Site': 'Attachment F (NEW)/Attachment F - PSA Off-Site.docx',
+    'F-Purchase Order On-Site': 'Attachment F (NEW)/Attachment F - Purchase Order On-Site.docx', 'F-Purchase Order Supply Only': 'Attachment F (NEW)/Attachment F - Purchase Order Supply Only.docx'
   };
+  /* PSA: Off-Site unless the PM picks On-Site on the PSA (7 Dec 2026) */
+  var fKey = function (row, a) { return a === 'F-PSA' ? (row.psaSite === 'on' ? 'F-PSA On-Site' : 'F-PSA Off-Site') : a; };
   var ATT_NAMES = { 'B': 'Attachment B - Scope of Work.docx', 'C': 'Attachment C - Safety Agreement.docx', 'D': 'Attachment D - OPS.docx',
-    'F-Subcontract': 'Attachment F - Insurance Requirements (Subcontract).docx', 'F-PSA': 'Attachment F - Insurance Requirements (PSA).docx',
-    'F-Purchase Order': 'Attachment F - Insurance Requirements (Purchase Order).docx', 'F-Global': 'Attachment F - Insurance Requirements (Global).docx' };
+    'F-Standard Subcontract': 'Attachment F - Insurance Requirements (Standard Subcontract).docx', 'F-Low Risk': 'Attachment F - Insurance Requirements (Low Risk).docx',
+    'F-PSA On-Site': 'Attachment F - Insurance Requirements (PSA On-Site).docx', 'F-PSA Off-Site': 'Attachment F - Insurance Requirements (PSA Off-Site).docx',
+    'F-Purchase Order On-Site': 'Attachment F - Insurance Requirements (Purchase Order On-Site).docx', 'F-Purchase Order Supply Only': 'Attachment F - Insurance Requirements (Purchase Order Supply Only).docx',
+    'F-Global': 'Attachment F - Insurance Requirements (Global).docx' };
   /* vendors marked Global on the compliance dashboard get the Global Attachment F (30 Nov 2026). Preferred home is
      Attachment F (NEW); until it is copied there, the archived copy is used and the log says so. Paths are from the Operations library root. */
-  var F_GLOBAL = ['03 Forms and Templates/Contract Documents/Commitments/Attachment F (NEW)/Attachment F - Global.docx',
-    '05 Archive/Attachment F (OLD)/Attachment F - GLOBAL Insurance Requirements.docx'];
+  var F_GLOBAL = ['03 Forms and Templates/Contract Documents/Commitments/Attachment F (NEW)/Attachment F - Global.docx'];   // new set only (7 Dec 2026)
 
   /* ---------------- compliance dashboard (compliance_data.json, shared file: no Procore call) ---------------- */
   var COMP_URL = 'https://compliance.baileyharris.com/', COMP = null;
@@ -590,7 +595,7 @@
   var PO_BILL_TO = 'Bailey-Harris Construction Co., Inc.\nAttn: Accounts Payable\n1600 Bailey Harris Drive\nAuburn, AL 36830\npayables@baileyharris.com';
   function jobAddress() { var p = S.project || {}; return [p.name ? (p.project_number ? p.project_number + ' ' : '') + p.name : '', p.address, [p.city, [p.state_code, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join('\n'); }
   function newRow(seed) {
-    return Object.assign({ id: Math.random().toString(36).slice(2), open: true, type: 'LF', vendorId: '', title: '', signatoryId: '', bhSignatoryId: S.me ? S.me.id : '', bond: 'No',
+    return Object.assign({ id: Math.random().toString(36).slice(2), open: true, type: 'LF', psaSite: 'off', vendorId: '', title: '', signatoryId: '', bhSignatoryId: S.me ? S.me.id : '', bond: 'No',
       /* purchase orders only (30 Nov 2026): Procore's PO form has Bill To (required), Ship To, Payment Terms, Delivery Date, Assigned To */
       billTo: PO_BILL_TO, shipTo: jobAddress(), payTerms: '', deliveryDate: '', assigneeId: S.me ? S.me.id : '', scopeName: '', csi: '', submittalDate: '', proposalDate: '', adds: '', bMode: '', ownB: null, items: (function () { try { var T = pcTerms(); return T ? T.items.join('\n') : ''; } catch (_) { return ''; } })(), equipAvail: false, inclusions: '', exclusions: '', description: '', lines: [{ costCodeId: '', typeId: '', desc: '', amount: '' }], rider: null, riderPick: '' }, seed || {});
   }
@@ -645,6 +650,7 @@
               '<label class="full">Project specific items (Section B), one per line. Starts from the prime contract; edit for this trade partner.<textarea data-f="items" rows="6">' + esc(row.items) + '</textarea></label>' +
               '<label class="full cd-check"><input type="checkbox" data-f="equipAvail"' + (row.equipAvail ? ' checked' : '') + '><span>Let this trade partner use BH equipment on site for loading/unloading, with a usage agreement. Leave unticked for the standard General Item 33 (BH equipment not available).</span></label>'
             : '') +
+        (row.type === 'PSA' ? '<label>PSA work is<select data-f="psaSite"><option value="off"' + (row.psaSite !== 'on' ? ' selected' : '') + '>Off-site (Attachment F - PSA Off-Site)</option><option value="on"' + (row.psaSite === 'on' ? ' selected' : '') + '>On-site (Attachment F - PSA On-Site)</option></select></label>' : '') +
         (!lf ? '<label class="full">Description<textarea data-f="description" rows="2">' + esc(row.description) + '</textarea></label>' : '') +
         (/^PO/.test(row.type) ? '<label class="wide">Bill to (required in Procore)<textarea data-f="billTo" rows="4"' + (String(row.billTo || '').trim() ? '' : ' class="is-missing"') + '>' + esc(row.billTo) + '</textarea></label>' +
           '<label class="wide">Ship to<textarea data-f="shipTo" rows="4">' + esc(row.shipTo) + '</textarea></label>' +
@@ -657,7 +663,7 @@
         row.lines.map(function (l, j) { return '<tr data-j="' + j + '"><td><select data-l="costCodeId">' + ccOpts(l.costCodeId) + '</select></td><td><select data-l="typeId">' + tOpts(l.typeId) + '</select></td><td><input data-l="desc" value="' + esc(l.desc) + '"></td><td><input class="amt" data-l="amount" value="' + esc(l.amount) + '"></td><td><button class="bh-btn-outline" data-act="dl" aria-label="Remove line">&times;</button></td></tr>'; }).join('') +
         '</tbody></table><button class="bh-btn-outline" data-act="al" style="margin-top:6px">Add line</button></div>' +
         '<label class="wide">Rider<select data-f="riderPick">' + riderOpts(row) + '</select></label>' +
-        '<div class="wide bh-caption" style="align-self:end">Attachments: ' + (lf ? 'A (copied from the job), ' : '') + T.att.map(function (a) { return a === 'B' ? (own ? 'B (yours)' : 'B (built)') : a; }).join(', ') + (row.type === 'SF' ? ' (Short Form F version not in the templates yet; the Subcontract F is used)' : '') + '</div>' +
+        '<div class="wide bh-caption" style="align-self:end">Attachments: ' + (lf ? 'A (copied from the job), ' : '') + T.att.map(function (a) { a = fKey(row, a); return a === 'B' ? (own ? 'B (yours)' : 'B (built)') : /^F-/.test(a) ? (compFor(row.vendorId).global ? 'F (Global)' : 'F (' + a.slice(2) + ')') : a; }).join(', ') + '</div>' +
         (iss.length ? '<ul class="cd-issues">' + iss.map(function (x) { return '<li class="' + (x.bad ? 'bad' : 'warn') + '">' + esc(x.t) + '</li>'; }).join('') + '</ul>' : '') +
         '</div></div>');
     }).join('') + signoffPanel();
@@ -923,7 +929,7 @@
         var v = R.vendors.find(function (x) { return normName(x.name) === normName(vn); }) || R.vendors.find(function (x) { return normName(vn) && normName(x.name).indexOf(normName(vn)) === 0; });
         if (!v) unknown.push(vn || '(blank vendor)');
         var type = typeOfLabel(gc(r, 'type')), b = gc(r, 'attachment b').toLowerCase(), extra = gc(r, 'extra section b items');
-        var row = newRow({ open: false, ref: ref, type: type, vendorId: v ? String(v.id) : '', title: gc(r, 'title'), bond: /^y/i.test(gc(r, 'p&p bond required')) ? 'Yes' : 'No',
+        var row = newRow({ open: false, ref: ref, type: type, psaSite: /\bon\b|on-?site/i.test(gc(r, 'psa site') || gc(r, 'psa work')) ? 'on' : 'off', vendorId: v ? String(v.id) : '', title: gc(r, 'title'), bond: /^y/i.test(gc(r, 'p&p bond required')) ? 'Yes' : 'No',
           bMode: type === 'LF' ? (/^own/.test(b) ? 'own' : /^build/.test(b) ? 'build' : '') : '', ownBName: gc(r, 'own b file name'),
           scopeName: gc(r, 'scope name'), submittalDate: xlDate(gc(r, 'submittal deadline'), true), csi: gc(r, 'spec sections'), proposalDate: xlDate(gc(r, 'proposal date')),
           adds: gc(r, 'alternates and adds'), items: (T ? T.items.join('\n') : '') + (extra ? '\n' + extra : ''), inclusions: gc(r, 'scope inclusions'), exclusions: gc(r, 'accepted exclusions'),
@@ -1119,7 +1125,7 @@
       csi: linesOf(row.csi), inclusions: linesOf(row.inclusions), exclusions: linesOf(row.exclusions), submitDay: '10th', billingDate: T.billing, retPct: T.retPct, retDuration: T.retDuration };
     var DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     for (var i = 0; i < TY.att.length; i++) {
-      var a = TY.att[i];
+      var a = fKey(row, TY.att[i]);
       try {
         if (a === 'G') {
           var g = 'Attachment G - Subs Pay App - ' + (T.retPct || 5) + (/50/.test(T.retDuration) ? ' thru 50' : '') + '.xlsx';
@@ -1138,10 +1144,10 @@
           for (var gi = 0; gi < F_GLOBAL.length && !gb; gi++) { try { gb = await opsFile(F_GLOBAL[gi]); gp = F_GLOBAL[gi]; } catch (e) { } }
           if (!gb) throw new Error('vendor is Global on the compliance dashboard but no Global Attachment F template was found');
           out.push({ name: ATT_NAMES['F-Global'], type: DOCX, bytes: await BHDocs.fillDocx(gb, d) });
-          log(row.number + ': Attachment F — Global (vendor is Global on the compliance dashboard)' + (gi > 1 ? '; used the ARCHIVED copy in 05 Archive/Attachment F (OLD) — copy it into Attachment F (NEW) as "Attachment F - Global.docx"' : '') + '.');
+          log(row.number + ': Attachment F — Global (vendor is Global on the compliance dashboard)' + '.');
         } else {
           out.push({ name: ATT_NAMES[a], type: DOCX, bytes: await BHDocs.fillDocx(await opsFile(TEMPLATE_DIR + '/' + ATT_FILES[a]), d) });
-          if (/^F-/.test(a)) log(row.number + ': Attachment F — ' + a.slice(2) + ' template.');
+          if (/^F-/.test(a)) log(row.number + ': Attachment F — ' + a.slice(2) + '.');
         }
       } catch (e) { log(row.number + ': could not build attachment ' + a + ' — ' + e.message); }
     }
