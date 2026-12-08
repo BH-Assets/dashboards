@@ -316,21 +316,71 @@
       xml = xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function (p) {
         var t = textOf(p);
         if (!/<<|«|\[\s*(Project|Subcontractor|Vendor)\b/.test(t)) return p;
-        var n = t.replace(PH_PROJECT, d.projectNumName || '')
+        var subs = function (x) {
+          return x.replace(PH_PROJECT, d.projectNumName || '')
                  .replace(/<<\s*Project City, State\s*>>/gi, d.projectCity || '')
                  .replace(/\[\s*Project\s*(?:Number\s*(?:&|and|\/)\s*Name|Name\s*(?:&|and|\/)\s*Number|Name)\s*\]/gi, d.projectNumName || '')
                  .replace(/\[\s*Project (Location|City, State)\s*\]/gi, d.projectCity || '')   // the Attachment F set added 30 Nov 2026 (7 Dec)
                  .replace(/\[\s*(?:Subcontractor|Vendor)(?:\s*\/\s*(?:Subcontractor|Vendor))?\s*Name\s*\]/gi, d.subName || '')
                  .replace(/<<\s*Subcontractor Name\s*>>/gi, d.subName || '');
-        return n === t ? p : stripHighlight(setParaText(p, n));   // a filled placeholder loses its yellow highlight (7 Dec 2026)
+        };
+        var n = subs(t);
+        if (n === t) return p;
+        // placeholder whole inside one run: fill that run only, so a bold label run beside it stays bold (8 Dec 2026)
+        var q = p.replace(/(<w:t(?:\s[^>]*)?>)([^<]*)(<\/w:t>)/g, function (m, a, x, b) { var y = subs(unesc(x)); return y === unesc(x) ? m : a.replace(/^<w:t(?:\s[^>]*)?>$/, '<w:t xml:space="preserve">') + esc(y) + b; });
+        if (textOf(q) === n) return stripHighlight(q);
+        return stripHighlight(setParaText(p, n));   // split across runs: one run (a filled placeholder loses its yellow highlight, 7 Dec 2026)
       });
+      /* Professional / Pollution Liability on the Standard Subcontract F (8 Dec 2026): the PM answers on the commitment; the answer
+         goes in bold right under the section's scope trigger. Undefined (other F's, or not asked) = nothing added. */
+      if (names[k] === 'word/document.xml') [['reqProf', /^Required when Attachment B includes design-build/], ['reqPoll', /^Required when Attachment B includes hazardous materials/]].forEach(function (q) {
+        if (d[q[0]] !== true && d[q[0]] !== false) return;
+        var hit = false;
+        xml = xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function (p) {
+          if (hit || !q[1].test(norm(textOf(p)))) return p;
+          hit = true;
+          var line = setParaText(p, d[q[0]] ? 'Required for this Subcontract.' : 'Not required for this Subcontract\u2019s scope as issued.');
+          line = line.replace(/<w:r>(<w:rPr>)?/, function (m, rp) { return rp ? '<w:r><w:rPr><w:b/>' : '<w:r><w:rPr><w:b/></w:rPr>'; });
+          return p + line;
+        });
+      });
+      /* 8 Dec 2026: the prime contract's extra additional insureds also join the "Contractor Parties" definition, so every
+         requirement "in favor of the Contractor Parties" (AI, waiver, primary) covers them - not only the certificate line */
+      if (d.ownerAI && names[k] === 'word/document.xml') {
+        var defDone = false;
+        xml = xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function (p) {
+          if (defDone || !/^For purposes of this Attachment, "Contractor Parties" refers to/.test(norm(textOf(p)))) return p;
+          defDone = true;
+          // new paragraph: same look as the definition, plain <w:p> (no copied paraId), small gap above it
+          var np = setParaText(p, 'For this project, Contractor Parties also include the following, as required by the Prime Contract: ' + String(d.ownerAI).replace(/\s+/g, ' ').trim().replace(/\.?$/, '.'));
+          np = np.replace(/^<w:p(?:\s[^>]*)?>/, '<w:p>').replace(/<w:spacing w:after="0"\/>/, '<w:spacing w:before="80" w:after="0"/>');
+          return p + np;
+        });
+      }
       // owner-required additional insureds (from the prime contract) go right after the standard Additional Insureds line in Attachment F
       if (d.ownerAI && names[k] === 'word/document.xml') {
         var done = false;
         xml = xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function (p) {
           if (done || !/^Additional Insureds:/.test(norm(textOf(p)))) return p;
           done = true;
-          return p + setParaText(p, 'Owner-required Additional Insureds for this project (per the Prime Contract): ' + String(d.ownerAI).replace(/\s+/g, ' ').trim());
+          // bold label run + plain value run, like the "Additional Insureds:" item above it
+          var runs = p.match(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g) || [];
+          var rpr = function (r) { return ((r || '').match(/<w:rPr>[\s\S]*?<\/w:rPr>/) || [''])[0]; };
+          var pPr = (p.match(/<w:pPr>[\s\S]*?<\/w:pPr>/) || [''])[0];
+          return p + '<w:p>' + pPr +
+            '<w:r>' + rpr(runs[0]) + '<w:t xml:space="preserve">Owner-required Additional Insureds (per the Prime Contract): </w:t></w:r>' +
+            '<w:r>' + rpr(runs[runs.length - 1]) + '<w:t xml:space="preserve">' + esc(String(d.ownerAI).replace(/\s+/g, ' ').trim()) + '</w:t></w:r></w:p>';
+        });
+      }
+      // scheduled endorsements must also name the owner-required parties (blanket covers them automatically)
+      if (d.ownerAI && names[k] === 'word/document.xml') {
+        var schDone = false;
+        xml = xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function (p) {
+          if (schDone || !/^A scheduled endorsement is accept/.test(norm(textOf(p)))) return p;
+          schDone = true;
+          var t = textOf(p), cut = t.indexOf('A schedule naming only');   // raw text keeps the em dash
+          var extra = 'For this project, the schedule must also name the Owner-required Additional Insureds listed in Section II.A. ';
+          return setParaText(p, cut >= 0 ? t.slice(0, cut) + extra + t.slice(cut) : t + ' ' + extra.trim());
         });
       }
       // Attachment F header block: a stand-alone "Project Location" line (outside any table) is the placeholder for the city

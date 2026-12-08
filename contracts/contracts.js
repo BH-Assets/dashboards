@@ -608,7 +608,7 @@
   var PO_BILL_TO = 'Bailey-Harris Construction Co., Inc.\nAttn: Accounts Payable\n1600 Bailey Harris Drive\nAuburn, AL 36830\npayables@baileyharris.com';
   function jobAddress() { var p = S.project || {}; return [p.name ? (p.project_number ? p.project_number + ' ' : '') + p.name : '', p.address, [p.city, [p.state_code, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join('\n'); }
   function newRow(seed) {
-    return Object.assign({ id: Math.random().toString(36).slice(2), open: true, type: 'LF', psaSite: 'off', vendorId: '', title: '', signatoryId: '', bhSignatoryId: S.me ? S.me.id : '', bond: 'No',
+    return Object.assign({ id: Math.random().toString(36).slice(2), open: true, type: 'LF', psaSite: 'off', reqProf: false, reqPoll: false, vendorId: '', title: '', signatoryId: '', bhSignatoryId: S.me ? S.me.id : '', bond: 'No',
       /* purchase orders only (30 Nov 2026): Procore's PO form has Bill To (required), Ship To, Payment Terms, Delivery Date, Assigned To */
       billTo: PO_BILL_TO, shipTo: jobAddress(), payTerms: '', deliveryDate: '', assigneeId: S.me ? S.me.id : '', scopeName: '', csi: '', submittalDate: '', proposalDate: '', adds: '', bMode: '', ownB: null, items: (function () { try { var T = pcTerms(); return T ? T.items.join('\n') : ''; } catch (_) { return ''; } })(), equipAvail: false, inclusions: '', exclusions: '', description: '', lines: [{ costCodeId: '', typeId: '', desc: '', amount: '' }], rider: null, riderPick: '' }, seed || {});
   }
@@ -675,6 +675,12 @@
         '<div class="cd-lines"><table><thead><tr><th style="width:30%">Cost code</th><th style="width:16%">Cost type</th><th>Description</th><th style="width:14%">Amount</th><th style="width:40px"></th></tr></thead><tbody>' +
         row.lines.map(function (l, j) { return '<tr data-j="' + j + '"><td><select data-l="costCodeId">' + ccOpts(l.costCodeId) + '</select></td><td><select data-l="typeId">' + tOpts(l.typeId) + '</select></td><td><input data-l="desc" value="' + esc(l.desc) + '"></td><td><input class="amt" data-l="amount" value="' + esc(l.amount) + '"></td><td><button class="bh-btn-outline" data-act="dl" aria-label="Remove line">&times;</button></td></tr>'; }).join('') +
         '</tbody></table><button class="bh-btn-outline" data-act="al" style="margin-top:6px">Add line</button></div>' +
+        (row.type === 'LF' ? (function () {
+          var hp = scopeHits(row, SCOPE_PROF), hq = scopeHits(row, SCOPE_POLL), hint = function (h) { return h.length ? ' <span class="cd-insq-hit">Scope mentions: ' + esc(h.join(', ')) + '</span>' : ''; };
+          return '<div class="full cd-insq"><div class="cd-insq-h">Insurance by scope (Attachment F)</div>' +
+            '<label class="cd-check"><input type="checkbox" data-f="reqProf"' + (row.reqProf ? ' checked' : '') + '><span><b>Professional Liability required.</b> When Attachment B includes design-build, delegated design, engineering, or stamped drawings or calculations.' + hint(hp) + '</span></label>' +
+            '<label class="cd-check"><input type="checkbox" data-f="reqPoll"' + (row.reqPoll ? ' checked' : '') + '><span><b>Pollution Liability required.</b> When Attachment B includes hazardous materials, abatement, demolition of contaminated material, or work that could release pollutants.' + hint(hq) + '</span></label></div>';
+        })() : '') +
         '<label class="wide">Rider<select data-f="riderPick">' + riderOpts(row) + '</select></label>' +
         '<div class="wide bh-caption" style="align-self:end">Attachments: ' + (lf ? 'A (copied from the job), ' : '') + T.att.map(function (a) { a = fKey(row, a); return a === 'B' ? (own ? 'B (yours)' : 'B (built)') : /^F-/.test(a) ? (compFor(row.vendorId).global ? 'F (Global)' : 'F (' + a.slice(2) + ')') : a; }).join(', ') + '</div>' +
         (iss.length ? '<ul class="cd-issues">' + iss.map(function (x) { return '<li class="' + (x.bad ? 'bad' : 'warn') + '">' + esc(x.t) + '</li>'; }).join('') + '</ul>' : '') +
@@ -804,6 +810,16 @@
   /* PM sign-off: warnings don't block, but the PM has to accept them; a change to the warnings clears the sign-off */
   function warnKey(iss) { return iss.filter(function (x) { return !x.bad; }).map(function (x) { return x.t; }).join('|'); }
   function acked(row, iss) { var k = warnKey(iss || issues(row)); return !k || row.ackKey === k; }
+  /* Professional / Pollution Liability on Long Forms (Standard Subcontract F), 8 Dec 2026: the PM answers on the card; words in
+     the scope that usually mean one is needed raise a warning until it is ticked or signed off. */
+  var SCOPE_PROF = /design[- ]build|delegated design|\bengineer(?:ed|ing)\b|\bstamped\b|\bsealed (?:drawings|calculations)|professional engineer|\bP\.?E\.? (?:stamp|seal)|\bcalculations?\b/gi;
+  var SCOPE_POLL = /hazardous|abatement|asbestos|lead[- ]based|lead paint|\bmold\b|contaminat\w*|pollut\w*|remediat\w*|\bPCBs?\b|underground storage|\bUSTs?\b|fuel (?:tank|storage)|environmental/gi;
+  function scopeHits(row, re) {
+    var txt = [row.title, row.scopeName, row.inclusions, row.items, row.description].concat((row.lines || []).map(function (l) { return l.desc; }))
+      .concat(row.bMode === 'own' && row.ownB && row.ownB.text ? [row.ownB.text] : []).join('\n');
+    var seen = {}; (txt.match(re) || []).forEach(function (w) { seen[w.toLowerCase()] = 1; });
+    return Object.keys(seen).slice(0, 4);
+  }
   function issues(row) {
     var T = pcTerms(), out = [], R = S.ref, isPO = /^PO/.test(row.type);
     var bad = function (t) { out.push({ bad: true, t: t }); }, warn = function (t) { out.push({ t: t }); };
@@ -829,6 +845,11 @@
       if (isPO && DUMPSTER.test(l.desc + ' ' + row.title) && c !== 'O') bad('Line ' + n + ': dumpsters, temporary toilets and handwash stations, and jobsite trailers on a PO are always O.');
     });
     if (row.type === 'SF' && total > 25000) bad('Short Form is limited to $25,000; use a Long Form.');
+    if (row.type === 'LF') {
+      var hp = scopeHits(row, SCOPE_PROF), hq = scopeHits(row, SCOPE_POLL);
+      if (hp.length && !row.reqProf) warn('Scope mentions ' + hp.map(function (w) { return '"' + w + '"'; }).join(', ') + ': Professional Liability may be required. Tick it under Insurance by scope, or sign off if this scope doesn\'t need it.');
+      if (hq.length && !row.reqPoll) warn('Scope mentions ' + hq.map(function (w) { return '"' + w + '"'; }).join(', ') + ': Pollution Liability may be required. Tick it under Insurance by scope, or sign off if this scope doesn\'t need it.');
+    }
     if (row.type === 'LF' && !row.bMode) bad('Attachment B: choose "Build it here" or "Upload my own".');
     else if (row.type === 'LF' && row.bMode === 'own') checkOwnB(row).forEach(function (x) { out.push(x); });
     else if (row.type === 'LF') {
@@ -946,7 +967,7 @@
           bMode: type === 'LF' ? (/^own/.test(b) ? 'own' : /^build/.test(b) ? 'build' : '') : '', ownBName: gc(r, 'own b file name'),
           scopeName: gc(r, 'scope name'), submittalDate: xlDate(gc(r, 'submittal deadline'), true), csi: gc(r, 'spec sections'), proposalDate: xlDate(gc(r, 'proposal date')),
           adds: gc(r, 'alternates and adds'), items: (T ? T.items.join('\n') : '') + (extra ? '\n' + extra : ''), inclusions: gc(r, 'scope inclusions'), exclusions: gc(r, 'accepted exclusions'),
-          equipAvail: /^y/i.test(gc(r, 'bh equipment available')), description: gc(r, 'description'), lines: [] });
+          equipAvail: /^y/i.test(gc(r, 'bh equipment available')), reqProf: /^y/i.test(gc(r, 'professional liability')), reqPoll: /^y/i.test(gc(r, 'pollution liability')), description: gc(r, 'description'), lines: [] });
         if (/^PO/.test(type)) {   // PO columns; blank = the defaults in newRow
           if (gc(r, 'bill to')) row.billTo = gc(r, 'bill to');
           if (gc(r, 'ship to')) row.shipTo = gc(r, 'ship to');
@@ -1132,7 +1153,7 @@
   async function buildAttachments(row, T, vendor) {
     var TY = TYPES[row.type], out = [], pn = (S.project.project_number ? S.project.project_number + ' ' : '') + S.project.name;
     var city = [S.project.city, S.project.state_code].filter(Boolean).join(', ');
-    var d = { projectNumName: pn, projectCity: city, projectNumber: S.project.project_number || '', commitmentNumber: row.number, subName: vendor ? vendor.name : '',
+    var d = { reqProf: row.type === 'LF' ? !!row.reqProf : undefined, reqPoll: row.type === 'LF' ? !!row.reqPoll : undefined, projectNumName: pn, projectCity: city, projectNumber: S.project.project_number || '', commitmentNumber: row.number, subName: vendor ? vendor.name : '',
       ownerAI: T.ownerAI, taxExempt: T.taxExempt, ownerPlatform: T.ownerPlatform, bondRequired: row.bond === 'Yes', builderRiskOwner: T.builderRiskOwner, projectItems: String(row.items || '').trim() ? linesOf(row.items) : T.items, equipAvailable: !!row.equipAvail, alternates: T.alternates,
       scopeLines: row.lines.map(function (l) { return { desc: l.desc || row.title, amount: num(l.amount) }; }), submittalDate: row.submittalDate.trim(), scopeName: row.scopeName.trim(), proposalDate: (row.proposalDate || '').trim(), adds: parseAdds(row.adds),
       csi: linesOf(row.csi), inclusions: linesOf(row.inclusions), exclusions: linesOf(row.exclusions), submitDay: '10th', billingDate: T.billing, retPct: T.retPct, retDuration: T.retDuration };
@@ -1160,7 +1181,7 @@
           log(row.number + ': Attachment F — Global (vendor is Global on the compliance dashboard)' + '.');
         } else {
           out.push({ name: ATT_NAMES[a], type: DOCX, bytes: await BHDocs.fillDocx(await opsFile(TEMPLATE_DIR + '/' + ATT_FILES[a]), d) });
-          if (/^F-/.test(a)) log(row.number + ': Attachment F — ' + a.slice(2) + '.');
+          if (/^F-/.test(a)) log(row.number + ': Attachment F — ' + a.slice(2) + (row.type === 'LF' ? '; Professional Liability ' + (row.reqProf ? 'required' : 'not required') + ', Pollution Liability ' + (row.reqPoll ? 'required' : 'not required') : '') + '.');
         }
       } catch (e) { log(row.number + ': could not build attachment ' + a + ' — ' + e.message); }
     }
