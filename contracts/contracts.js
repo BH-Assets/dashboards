@@ -553,9 +553,16 @@
       alternates: linesOf(htmlToText(cfVal(r, CF.alternates))).map(function (l) { var p = l.split('|'); return { label: p[0].trim(), status: (p[1] || 'Accepted').trim() }; })
     };
   }
+  /* 7 Dec 2026: a load for a job you have already left (slow under Procore's rate limit) no longer becomes S.ref, and two
+     callers asking for the same job share one load instead of making the Procore calls twice. */
   async function loadRef() {
     if (S.ref && S.ref.pid === S.project.id) return S.ref;
     var pid = S.project.id;
+    if (S.refP && S.refP.pid === pid) return S.refP.p;
+    var p = loadRefFor(pid); S.refP = { pid: pid, p: p };
+    try { return await p; } finally { if (S.refP && S.refP.p === p) S.refP = null; }
+  }
+  async function loadRefFor(pid) {
     var R = { pid: pid };
     var get = async function (p) { try { return await pcAll(p); } catch (e) { return { error: e.message }; } };
     R.vendors = await get('/rest/v1.0/projects/' + pid + '/vendors');
@@ -567,7 +574,13 @@
     R.numbers = [].concat(R.woc, R.poc).map(function (c) { return String(c.number || ''); });
     ['vendors', 'users', 'costCodes', 'types'].forEach(function (k) { if (!Array.isArray(R[k])) { msg('Could not load ' + k + ' from Procore: ' + R[k].error, true); R[k] = []; } });
     R.vendors.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
-    S.ref = R; return R;
+    if (S.project && S.project.id === pid) S.ref = R;
+    return R;
+  }
+  /* who is signed in, for the validation log and sign-off (7 Dec 2026: Procore's /me can come back without a name) */
+  function whoName() {
+    var m = S.me || {}, u = m.id && S.ref && (S.ref.users || []).find(function (x) { return String(x.id) === String(m.id); });
+    return m.name || (u && u.name) || (acct && (acct.name || acct.username)) || m.login || (u && u.email_address) || 'me';
   }
   /* the cost type's code ("S", "O", "OC", "SVC"); 30 Nov 2026: was its first letter, so "O" matched "OC Owner Cost (Do Not Use)" */
   var typeCode = function (t) { return String((t && (t.code || t.name)) || '').trim().toUpperCase(); };
@@ -689,7 +702,7 @@
     var all = pend.every(function (x) { return acked(x.r, x.iss); }), n = pend.reduce(function (s, x) { return s + x.iss.length; }, 0);
     return '<div class="cd-signoff"><div class="bh-section-title">Warnings to sign off (' + n + ' on ' + pend.length + ' commitment' + (pend.length > 1 ? 's' : '') + ')</div><ul>' +
       pend.map(function (x) { return '<li><b>' + esc(x.r.number) + ' ' + esc(x.r.title) + '</b> · ' + esc(vendorName(x.r.vendorId)) + '<ul>' + x.iss.map(function (i) { return '<li>' + esc(i.t) + '</li>'; }).join('') + '</ul></li>'; }).join('') +
-      '</ul><label class="cd-ack"><input type="checkbox" data-ack-all' + (all ? ' checked' : '') + '> I reviewed every warning above and they are right for these commitments. I am the validator of record (' + esc(S.me ? S.me.name || S.me.login : 'me') + ').</label></div>';
+      '</ul><label class="cd-ack"><input type="checkbox" data-ack-all' + (all ? ' checked' : '') + '> I reviewed every warning above and they are right for these commitments. I am the validator of record (' + esc(whoName()) + ').</label></div>';
   }
   /* the prime contract's accepted alternates, as one-click lines for the cost table (the PM adds this trade partner's amount) */
   function pcAltName(label) { return String(label).replace(/\s*[-–]?\s*\$[\d,]+(\.\d+)?\s*$/, '').trim(); }
@@ -1059,7 +1072,7 @@
     if (CF.validatedBy && S.me) vcf['custom_field_' + CF.validatedBy] = Number(S.me.id);
     if (CF.validatedDate) vcf['custom_field_' + CF.validatedDate] = new Date().toISOString();
     if (CF.validationNotes) vcf['custom_field_' + CF.validationNotes] = vNote;
-    log(row.number + ': validated by ' + (S.me ? S.me.name || S.me.login : '?') + ' on ' + today + '. ' + vNote);
+    log(row.number + ': validated by ' + whoName() + ' on ' + today + '. ' + vNote);
     var c = { number: row.number, title: row.title, vendor_id: Number(row.vendorId), status: 'Draft', executed: false, retainage_percent: ret };
     if (isPO) {   // Procore's PO form: no inclusions/exclusions; Bill To, Ship To, Payment Terms, Delivery Date, Assigned To
       c.description = toRich('rich', row.description) || '';

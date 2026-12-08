@@ -158,9 +158,12 @@
     if (!S.project) { el.innerHTML = ''; return; }
     if (!S.pcRec) { el.innerHTML = '<p class="bh-caption">No prime contract loaded for this job.</p>'; return; }
     el.innerHTML = '<p class="bh-caption">Loading commitments from Procore…</p>';
+    var pid0 = S.project.id, stale = function () { return !D().S.project || D().S.project.id !== pid0; };   // you switched jobs while this loaded (7 Dec 2026)
     var R = await D().loadRef();
+    if (stale() || R.pid !== pid0) return;
     if (!H.sov) { H.sov = {}; await Promise.all((R.woc || []).map(function (c) { return readJson(sovPath(c.number), null).then(function (b) { H.sov[String(c.number).toUpperCase()] = b; }).catch(function () {}); })); }
     if (!H.apd) { try { await apData(); } catch (_) {} }
+    if (stale()) return;
     var all = (R.woc || []).map(function (c) { return { c: c, ep: 'work_order_contracts' }; }).concat((R.poc || []).map(function (c) { return { c: c, ep: 'purchase_order_contracts' }; }));
     all.sort(function (a, b) { return String(a.c.number).localeCompare(String(b.c.number)); });
     var total = 0, exec = 0, issues = 0;

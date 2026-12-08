@@ -322,7 +322,7 @@
                  .replace(/\[\s*Project (Location|City, State)\s*\]/gi, d.projectCity || '')   // the Attachment F set added 30 Nov 2026 (7 Dec)
                  .replace(/\[\s*(?:Subcontractor|Vendor)(?:\s*\/\s*(?:Subcontractor|Vendor))?\s*Name\s*\]/gi, d.subName || '')
                  .replace(/<<\s*Subcontractor Name\s*>>/gi, d.subName || '');
-        return n === t ? p : setParaText(p, n);
+        return n === t ? p : stripHighlight(setParaText(p, n));   // a filled placeholder loses its yellow highlight (7 Dec 2026)
       });
       // owner-required additional insureds (from the prime contract) go right after the standard Additional Insureds line in Attachment F
       if (d.ownerAI && names[k] === 'word/document.xml') {
