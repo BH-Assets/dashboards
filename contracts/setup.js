@@ -82,18 +82,46 @@
      are not in the budget's committed figure). From the shared ap_commitments.json (no Procore call). Void / terminated, and
      Drafts titled "UNUSED - AVAILABLE" (placeholders), don't count. */
   async function loadInProcore() {
-    var S = D().S, P = S.project, map = {};
+    var S = D().S, P = S.project, map = {}; X.pcJob = [];
     try {
       var A = await HB().apData();
       Object.keys(A.cm || {}).forEach(function (k) {
         var c = A.cm[k];
         if (!(String(c.procore_project_id || '') === String(P.id) || (P.project_number && String(c.project_number || '') === String(P.project_number)))) return;
-        if (/void|terminat/i.test(c.status || '') || /unused|available/i.test(c.title || '')) return;
-        (c.codes || []).forEach(function (x) { var key = String(x.code || '').trim() + '|' + String(x.type || '').trim().toUpperCase(); (map[key] = map[key] || []).push({ number: c.number, status: c.status || '' }); });
+        if (/void|terminat/i.test(c.status || '')) return;
+        X.pcJob.push({ id: c.commitment_id, number: c.number, status: c.status || '', title: c.title || '', codes: c.codes || [], placeholder: /unused|available/i.test(c.title || '') });
+        if (/unused|available/i.test(c.title || '')) return;
+        (c.codes || []).forEach(function (x) { var key = String(x.code || '').trim() + '|' + String(x.type || '').trim().toUpperCase(); (map[key] = map[key] || []).push({ id: c.commitment_id, number: c.number, status: c.status || '' }); });
       });
       X.pcAsOf = A.cmAsOf || '';
     } catch (e) { X.pcErr = e.message; }
     return map;
+  }
+  /* the number and status as Procore has them now (the pull can be a day old, e.g. renumbered since); no extra call: the job's commitment list is already loaded */
+  function liveNum(x) { var R = D().S.ref || {}, c = x.id && (R.woc || []).concat(R.poc || []).find(function (y) { return String(y.id) === String(x.id); }); return c ? { id: x.id, number: c.number, status: c.status || x.status } : x; }
+  /* 10 Dec 2026: commitments on the job that don't line up with a code in this list - on a code the budget doesn't have, on
+     left-out codes (00/01/50/90), with no cost codes yet, placeholders, or not in the commitments pull yet (new job, or made
+     since the morning pull). From data already loaded; no extra Procore call. */
+  function unmatched() {
+    var R = D().S.ref || {}, inList = {}, out = [], pulled = {};
+    ((X.budget && X.budget.codes) || []).forEach(function (c) { c.lines.forEach(function (l) { inList[c.code + '|' + l.ctype] = 1; }); });
+    (X.pcJob || []).forEach(function (c) {
+      pulled[String(c.id)] = 1;
+      var lv = liveNum({ id: c.id, number: c.number, status: c.status }), why;
+      if (c.placeholder) why = 'placeholder (UNUSED - AVAILABLE)' + (c.codes.length ? ' on ' + c.codes.map(function (x) { return x.code + '.' + x.type; }).join(', ') : '');
+      else if (!c.codes.length) why = 'no cost codes on it yet';
+      else {
+        var off = c.codes.filter(function (x) { return !inList[String(x.code).trim() + '|' + String(x.type || '').trim().toUpperCase()]; });
+        if (!off.length) return;
+        why = off.map(function (x) { return x.code + '.' + x.type + (SKIP.test(x.code) ? ' (left out of this list)' : ' (not in the budget)'); }).join(', ');
+      }
+      out.push({ number: lv.number, status: lv.status, title: c.title, why: why });
+    });
+    if (X.pcJob) (R.woc || []).concat(R.poc || []).forEach(function (c) {
+      if (pulled[String(c.id)] || /void|terminat/i.test(c.status || '')) return;
+      out.push({ number: c.number, status: c.status || '', title: c.title || '', why: 'not in the commitments pull yet, so its cost codes aren\'t known here; it matches after the next pull', late: true });
+    });
+    return out;
   }
   function markCovered() {
     if (!X.budget || !X.budget.codes) return;
@@ -108,7 +136,7 @@
     (X.file.rows || []).forEach(function (r) {
       if (!live(r) || !r.lines.length) return;
       var pcs = r.lines.map(function (l) { return (X.inPc || {})[l.code + '|' + l.ctype]; });
-      if (pcs.every(Boolean)) { r.status = 'created'; r.auto = true; r.number = pcs.reduce(function (a, p) { return a.concat(p.map(function (x) { return x.number; })); }, []).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', '); n++; }
+      if (pcs.every(Boolean)) { r.status = 'created'; r.auto = true; r.number = pcs.reduce(function (a, p) { return a.concat(p.map(function (x) { return liveNum(x).number; })); }, []).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', '); n++; }
     });
     return n;
   }
@@ -227,9 +255,11 @@
       (nb.length ? '<details class="su-bought"' + (X.nbOpen ? ' open' : '') + '><summary>No commitments (' + nb.length + ')</summary><ul>' + rows.map(function (r, i) { return r.status !== 'notbuying' ? '' : '<li data-r="' + i + '">Ref ' + esc(r.ref) + ' ' + esc(r.title) + ' · ' + esc(r.lines.map(function (l) { return l.code + (l.ctype ? '.' + l.ctype : ''); }).join(', ')) + ' · ' + money(linesSum(r)) + ' · <i>' + esc(reasonText(r)) + '</i> <button class="su-link" data-su="unnb">Back to Planned</button></li>'; }).join('') + '</ul></details>' : '') +
       (bought.length + made.length ? '<details class="su-bought"><summary>Already in Procore (' + (bought.length + made.length) + ')</summary><ul>' +
         made.map(function (r) { return '<li>Ref ' + esc(r.ref) + ' ' + esc(r.title) + ' · ' + esc(r.lines.map(function (l) { return l.code + (l.ctype ? '.' + l.ctype : ''); }).join(', ')) + ' · <b>' + esc(r.number || 'created') + '</b>' + (r.auto ? ' (made in Procore)' : '') + '</li>'; }).join('') +
-        bought.map(function (c) { var pcs = c.lines.reduce(function (a, l) { return a.concat(l.pc || []); }, []).filter(function (v, i, a) { return a.findIndex(function (w) { return w.number === v.number; }) === i; });
+        bought.map(function (c) { var pcs = c.lines.reduce(function (a, l) { return a.concat(l.pc || []); }, []).map(liveNum).filter(function (v, i, a) { return a.findIndex(function (w) { return w.number === v.number; }) === i; });
           return '<li>' + esc(c.code + ' ' + c.name) + ' · ' + (pcs.length ? 'on ' + pcs.map(function (x) { return '<b>' + esc(x.number) + '</b> ' + esc(x.status); }).join(', ') : 'committed ' + money(c.committed) + ' of ' + money(c.budget)) + '</li>'; }).join('') +
         '</ul>' + (X.pcAsOf ? '<p class="bh-caption">Drafts and other commitments from the commitments pull, ' + esc(new Date(X.pcAsOf).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>' : X.pcErr ? '<p class="bh-caption">Drafts could not be checked (' + esc(X.pcErr) + '); only committed amounts from the budget are used.</p>' : '') + '</details>' : '');
+    var um = X.open ? unmatched() : [];
+    if (um.length) body += '<details class="su-bought su-unmatched"><summary>In Procore, not matched to the budget (' + um.length + ')</summary><ul>' + um.map(function (u) { return '<li><b>' + esc(u.number) + '</b> ' + esc(u.status) + ' · ' + esc(u.title) + ' · <i>' + esc(u.why) + '</i></li>'; }).join('') + '</ul><p class="bh-caption">Check these by hand: the commitment may be on a different code from the budget line it buys out' + (um.some(function (u) { return u.late; }) ? ', and new commitments only get their cost codes here after the next commitments pull' : '') + '.</p></details>';
     host.innerHTML = '<div class="su-box">' + head + sum + body + '</div>';
   }
 
@@ -398,5 +428,5 @@
     else if (a === 'export') exportXlsx().catch(function (er) { D().msg('Could not export: ' + er.message, true); });
   });
   function ensure() { var S = D().S; if (S.project && X.pid !== S.project.id) load(); else draw(); }
-  window.BHSetup = { load: load, ensure: ensure, created: created, _t: { autoDrafted: autoDrafted, rowIssues: rowIssues, overPlanned: overPlanned, budgetLeft: budgetLeft, draw: draw, rowsFromBudget: rowsFromBudget, suggestType: suggestType, X: X, combine: combine, split: split, send: send, changed: changed, exportXlsx: exportXlsx, importXlsx: importXlsx } };
+  window.BHSetup = { load: load, ensure: ensure, created: created, _t: { unmatched: unmatched, autoDrafted: autoDrafted, rowIssues: rowIssues, overPlanned: overPlanned, budgetLeft: budgetLeft, draw: draw, rowsFromBudget: rowsFromBudget, suggestType: suggestType, X: X, combine: combine, split: split, send: send, changed: changed, exportXlsx: exportXlsx, importXlsx: importXlsx } };
 })();
