@@ -368,3 +368,11 @@ body.hub-page{background:#f7f5f1;margin:0}
 .su-x{border:0;background:none;cursor:pointer;color:#484b4d;font-size:13px;padding:0 4px}
 .su-bought{margin-top:10px;font-size:13px}
 .su-bought summary{cursor:pointer;color:#484b4d}
+.su-flag{font-size:11.5px}
+.su-flag.warn{color:#b7791f}
+.su-flag.bad{color:#9b1c1c;font-weight:600}
+.su-link{border:0;background:none;padding:2px 0;color:#211e1e;text-decoration:underline;cursor:pointer;font:12px var(--bh-font)}
+.su-add,.su-nb{display:flex;flex-direction:column;gap:4px;margin-top:6px;padding:6px;background:#f7f7f7}
+.su-add{flex-direction:row;flex-wrap:wrap}
+.su-add select{width:auto;flex:1 1 140px}
+.su-camt{width:110px}
