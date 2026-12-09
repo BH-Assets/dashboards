@@ -159,6 +159,7 @@ mark.hl{background:#ffe58a;color:inherit}
 .oi.L2{padding-left:26px;box-shadow:inset 3px 0 0 var(--line)}.oi.L2.sel{box-shadow:inset 4px 0 0 var(--red)}
 .oi.dragging{opacity:.4}.oi.dropb{box-shadow:inset 0 3px 0 var(--red)!important}.oi.dropa{box-shadow:inset 0 -3px 0 var(--red)!important}
 .ovt{border-collapse:collapse;width:100%;font-size:14px}
+.nbox{display:flex;gap:8px;margin-top:8px}.nbox input{flex:1}.nstat{min-height:18px;font-size:13px;margin-top:4px}.nst.ok{color:#2e7d32}.nst.warn{color:var(--redt,#b3261e);font-weight:600}
 .feed{margin-bottom:16px}.feed h3{font-size:18px;text-transform:uppercase;margin:0}.fl{list-style:none;margin:10px 0 0;padding:0}.fl li{padding:7px 10px;border-bottom:1px solid var(--line);font-size:14px}.fl li.new{background:#fff6e0}.chip.newc{background:var(--red,#d42027);color:#fff;border-color:transparent;font-style:normal}.fpost{margin-top:10px}.fpost input{flex:1}.lnkb{background:none;border:0;text-decoration:underline;padding:6px 0;cursor:pointer}
 .rva h4{font-size:15px;text-transform:uppercase;margin:18px 0 8px}.rvp tr.on td{background:var(--soft);font-weight:600}.rvn{margin:0;padding-left:18px}.rvn li{margin:4px 0}.rvn li.k-drop b,.rvn li.k-place b{color:var(--redt)}
 .rvdoc{border:1px solid var(--line);background:#fff;padding:40px 56px;margin:10px auto 0;max-width:900px;box-shadow:0 2px 10px #0001}.rvs.L1{margin-top:22px;border-bottom:0}.rvs.L1 .h1{font-size:24px;color:var(--red,#d42027)}.rvact{margin-top:8px;opacity:.9}.rvact button{font-size:13px;padding:5px 10px}.rvs{padding:10px 0;border-bottom:1px dashed var(--line)}.rvs:last-child{border-bottom:0}.rvh{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rvh .h1{font-size:20px;font-weight:800;text-transform:uppercase}.rvh .h2{font-size:16px;font-weight:700}.rvh button{margin-left:auto;font-size:13px;padding:4px 10px}.rvb{margin-top:6px}.ovt th{background:var(--band);color:#fff;text-align:left;padding:8px 10px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
@@ -322,6 +323,9 @@ function vFeed(r){const F=feed(r),seen=seenAt(r),isNew=f=>f.at>seen&&f.by!==S.me
  return `<div class="card feed"><div class="row" style="justify-content:space-between"><h3>Notes from the team ${nNew?`<i class="chip newc">${nNew} new</i>`:''}</h3>${nNew?'<button data-act="feedSeen">Mark all as read</button>':''}</div>
  ${F.length?`<ul class="fl">${list.map(f=>`<li class="${isNew(f)?'new':''}">${isNew(f)?'<i class="chip newc">New</i> ':''}<b>${esc(f.by?nm(f.by):'Marketing')}</b>${f.k==='mkt'?' (marketing, sent back)':''}${f.x?` on <a href="#e-${esc(f.x.id)}" data-act="feedJump" data-sid="${esc(f.x.id)}">${esc(f.h)}</a>`:' to everyone'}: ${esc(f.t)} <span class="sub">${esc(when(f.at))}</span></li>`).join('')}</ul>${F.length>5?`<button class="lnkb" data-act="feedAll">${all?'Show fewer':'Show all '+F.length+' notes'}</button>`:''}`:'<p class="sub">No notes yet. Notes written on a section show up here for everyone.</p>'}
  <div class="row fpost"><input id="f-post" placeholder="Post a note to everyone on this response"><button data-act="feedPost">Post</button></div></div>`}
+function noteBox(s){const sent=s.notesBy?.[S.me]??(s.editedBy===S.me?s.notes||'':''),dr=(S._nd||{})[s.id],v=dr??sent,at=s.notesAt?.[S.me];
+ const st=dr!=null&&dr!==sent?'<span class="nst warn">Not sent yet — click Send note</span>':sent?`<span class="nst ok">✓ Sent${at?' '+esc(new Date(at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):''} — marketing and the team can see it</span>`:'';
+ return `<div class="nbox"><input data-note="${esc(s.id)}" value="${esc(v)}" placeholder="Note to marketing and the team (optional)"><button data-act="noteSend" data-sid="${esc(s.id)}">${sent&&(dr==null||dr===sent)?'Update note':'Send note'}</button></div><div class="nstat" data-nst="${esc(s.id)}">${st}</div>`}
 function vEdit(r){const live=S.secs.filter(s=>!s.dropped);const done=live.filter(s=>['ok','approved','review'].includes(s.status)).length;
  return `<div class="lead"><div><div class="sub"><a href="#">Responses</a> /</div><h2>${esc(r.name)}</h2><div class="sub">${esc(r.tokens?.Client||'')}${r.due?' · due '+esc(r.due):''}</div></div>
  <div class="row"><span class="sub">${done} of ${live.length} sections checked</span><button data-act="mode" data-m="setup">Marketing setup</button></div></div>
@@ -341,9 +345,9 @@ function vEdit(r){const live=S.secs.filter(s=>!s.dropped);const done=live.filter
   ${lockedBy(s)?`<div class="lock">${esc(nm(lockedBy(s)))} is editing this section right now — wait for them to finish.</div>`:''}<div class="rte page" contenteditable="${lockedBy(s)?'false':'true'}" data-ed="draftText" data-sid="${esc(s.id)}" role="textbox" aria-multiline="true" aria-label="Edit ${esc(head)}">${dr.trim()?md(dr):'<p><br></p>'}</div>
   <div class="row"><label class="mini"><input type="checkbox" data-ck="ok" data-sid="${esc(s.id)}" ${ok?'checked':''}> Good to go — no changes</label>
   <label class="mini"><input type="checkbox" data-ck="ex" data-sid="${esc(s.id)}" ${s.exclude?'checked':''}> Don't include this section</label>
-  <span class="sub" data-st="${esc(s.id)}">${dr!==cur?'Edited':''}</span></div>
+  <span class="sub" data-st="${esc(s.id)}">${dr!==cur?'✓ Edits saved':''}</span></div>
   ${notesOf(s).filter(([k])=>k!==S.me).map(([k,v])=>`<div class="onote"><b>${esc(nm(k))}:</b> ${esc(v)}</div>`).join('')}
-  <input data-ed="notes" data-sid="${esc(s.id)}" value="${esc(s.notesBy?.[S.me]??(s.editedBy===S.me?s.notes||'':''))}" placeholder="Your note to marketing (optional)">
+  ${noteBox(s)}
   ${imgEdit(s,'sec')}${docEdit(s,'sec')}
   ${editors(s).length?`<div class="sub">Changed by ${editors(s).map(i=>esc(nm(i))).join(', ')} · last ${ago(s.editedAt)}</div>`:''}</div></div>`}).join('')}`}
 function vResp(){const r=resp();if(!r)return`<div class="card">${S.resps.length?'This response was not found.':'Loading…'} <a href="#">Back to responses</a></div>`;
@@ -452,7 +456,8 @@ async function imageBank(){const seen=new Map();const add=(m,from)=>{if(m&&m.ite
 async function pickGrid(){const g=$('#m-igrid');if(!g)return;const all=S._bank||await imageBank();const q=(S._pick?.q||'').toLowerCase();const o=imgTarget(S._pick.k,S._pick.oid);const have=new Set((o?.images||[]).map(x=>x.itemId));
  const list=all.filter(m=>!q||(m.name+' '+(m.caption||'')+' '+(m.from||'')).toLowerCase().includes(q));
  g.innerHTML=list.length?list.map(m=>`<button class="pcell ${have.has(m.itemId)?'picked':''}" data-act="ipickgo" data-id="${esc(m.itemId)}" ${have.has(m.itemId)?'disabled':''}><img data-thumb="${esc(m.itemId)}" alt=""><span>${esc(m.caption||m.name)}</span><small>${esc(m.from||'')}</small></button>`).join(''):'<div class="sub">No uploaded images yet. Use Add image, or import the Alfa image file in Section library.</div>';loadThumbs()}
-document.addEventListener('input',ev=>{if(ev.target.id==='m-iq'&&S._pick){S._pick.q=ev.target.value;pickGrid()}});
+document.addEventListener('keydown',ev=>{const t=ev.target;if(ev.key==='Enter'&&t.dataset?.note!=null){ev.preventDefault();document.querySelector(`button[data-act=noteSend][data-sid="${t.dataset.note}"]`)?.click()}});
+addEventListener('input',ev=>{if(ev.target.id==='m-iq'&&S._pick){S._pick.q=ev.target.value;pickGrid()}});
 function imgTarget(kind,id){return kind==='lib'?S.lib.find(l=>l.id===id):S.secs.find(q=>q.id===id)}
 async function saveImgs(kind,o,images,note){if(kind==='lib')return up('library/'+o.id,{images,updatedAt:Date.now(),updatedBy:S.me});return imgLog(o,note,images)}
 async function loadThumbs(){if(!S.files)return;for(const el of document.querySelectorAll('img[data-thumb]:not([src])')){const id=el.dataset.thumb;if(!id)continue;try{el.src=await S.files.thumb(id)}catch{el.alt='Image could not load';el.src='data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}
@@ -612,6 +617,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='revWho'){S.revWho=b.dataset.who||'';render(true);return}
  if(a==='revChanged'){S.revChanged=b.checked;render(true);return}
  if(a==='rvJump'){ev.preventDefault();const go=()=>document.getElementById('rv-'+b.dataset.sid)?.scrollIntoView({behavior:'smooth',block:'start'});if(S.revClean||S.revChanged){S.revClean=false;S.revChanged=false;render(true);setTimeout(go,50)}else go();return}
+ if(a==='noteSend'){const inp=document.querySelector(`[data-note="${s.id}"]`);const v=(inp?.value??'').trim();await flush();await up(sp(s.id),{notesBy:{[S.me||'anon']:v},notesAt:{[S.me||'anon']:Date.now()}});if(S._nd)delete S._nd[s.id];toast(v?'Note sent. Marketing and the team can see it.':'Note removed.');render(true);return}
  if(a==='feedSeen'){setSeen(r);render(true);return}
  if(a==='feedAll'){S.feedAll=!S.feedAll;render(true);return}
  if(a==='feedJump'){ev.preventDefault();document.getElementById('e-'+b.dataset.sid)?.scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -735,7 +741,7 @@ const ET={},EP={};
 function edSave(sid,field,val){EP[sid]={...(EP[sid]||{}),[field]:val};clearTimeout(ET[sid]);ET[sid]=setTimeout(()=>edFlush(sid),1100);const m=document.querySelector(`[data-st="${sid}"]`);if(m)m.textContent='Saving…'}
 async function edFlush(sid){clearTimeout(ET[sid]);const d=EP[sid];if(!d)return;delete EP[sid];const s=S.secs.find(x=>x.id===sid);const out=hist(s,d,{...d,editedBy:S.me,editedAt:Date.now()});
  if('draftText' in d&&s&&['todo','ok','returned'].includes(s.status||'todo'))out.status='editing';
- try{await up(sp(sid),out);const m=document.querySelector(`[data-st="${sid}"]`);if(m)m.textContent='Saved'}catch{}}
+ try{await up(sp(sid),out);const m=document.querySelector(`[data-st="${sid}"]`);if(m)m.textContent='✓ Edits saved automatically'}catch{}}
 const grow=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+4)+'px'};
 document.addEventListener('mousedown',ev=>{if(ev.target.closest('[data-rte]'))ev.preventDefault()});
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-rte]');if(!b)return;const ed=b.closest('.ebox').querySelector('.rte');if(document.activeElement!==ed)ed.focus();
@@ -752,7 +758,8 @@ const LT={};async function grabEd(el){const sid=el.dataset.sid;if(!S.me||!S.db)r
  clearInterval(LT[sid]);LT[sid]=setInterval(()=>{if(document.activeElement===el)grabEd(el);else clearInterval(LT[sid])},60000)}catch{}}
 document.addEventListener('focusin',ev=>{if(ev.target.classList?.contains('rte')){try{document.execCommand('defaultParagraphSeparator',false,'p')}catch{}if(!LT[ev.target.dataset.sid])grabEd(ev.target)}});
 document.addEventListener('focusout',ev=>{if(ev.target.classList?.contains('rte')){clearInterval(LT[ev.target.dataset.sid]);delete LT[ev.target.dataset.sid]}});
-document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset?.ed){if(t.classList.contains('rte')&&!t.isContentEditable)return;edSave(t.dataset.sid,t.dataset.ed,t.classList.contains('rte')?toMd(t):t.value);if(t.classList.contains('rte')){const ck=document.querySelector(`[data-ck="ok"][data-sid="${t.dataset.sid}"]`);if(ck)ck.checked=false}}});
+document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset?.note!=null){(S._nd=S._nd||{})[t.dataset.note]=t.value;const x=S.secs.find(y=>y.id===t.dataset.note),el=document.querySelector(`[data-nst="${t.dataset.note}"]`),sent=x?.notesBy?.[S.me]??'';if(el)el.innerHTML=t.value!==sent?'<span class="nst warn">Not sent yet — click Send note or press Enter</span>':'';return}
+ if(t.dataset?.ed){if(t.classList.contains('rte')&&!t.isContentEditable)return;edSave(t.dataset.sid,t.dataset.ed,t.classList.contains('rte')?toMd(t):t.value);if(t.classList.contains('rte')){const ck=document.querySelector(`[data-ck="ok"][data-sid="${t.dataset.sid}"]`);if(ck)ck.checked=false}}});
 document.addEventListener('focusout',ev=>{const t=ev.target;if(t.dataset?.ed)edFlush(t.dataset.sid).then(()=>setTimeout(()=>{if(!busy())render()},50))});
 document.addEventListener('change',async ev=>{const t=ev.target;if(!(t.dataset?.iup||t.dataset?.irep!=null)||!S.files)return;const kind=t.dataset.k,oid=t.dataset.oid;const files=[...t.files];t.value='';
  const folder=kind==='lib'?'library':(resp()?.id||'unsorted');
