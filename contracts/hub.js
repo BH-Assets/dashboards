@@ -145,6 +145,29 @@
     var m = n.match(/^(\d)\d\d/) || n.match(/(\d)\d\d$/); d = m ? m[1] : d;
     return d === '4' ? 'Long Form' : d === '9' ? 'Short Form' : d === '1' ? 'PSA' : 'Subcontract';
   }
+  /* commitment number format (Tiffany, 10 Dec 2026: SC-2607-05-001 should have been 2607-05900). The job number then a
+     3-digit series: 1xx PSA, 3xx PO, 4xx Long Form, 9xx Short Form (2607-05900). Older job numbers (25AU010, 1234) are
+     series-first or series-last (40025AU010). The form comes from the commitments pull (contract_form) when it has it. */
+  var SERIES = { PSA: '1', PO: '3', LF: '4', SF: '9' }, SERIES_NAME = { 1: 'PSA', 3: 'PO', 4: 'Long Form', 9: 'Short Form' };
+  function formOf(c, ep) {
+    if (ep === 'purchase_order_contracts') return 'PO';
+    var A = H.apd && H.apd.cm, a = null;
+    if (A) Object.keys(A).some(function (k) { if (String(A[k].commitment_id) === String(c.id)) { a = A[k]; return true; } return false; });
+    var f = String((a && a.contract_form) || '');
+    return /short/i.test(f) ? 'SF' : /professional|psa/i.test(f) ? 'PSA' : /standard|long/i.test(f) ? 'LF' : '';
+  }
+  function numCheck(c, ep) {
+    var pn = String(D().S.project.project_number || '').trim(), n = String(c.number || '').trim(), ser = null;
+    if (!pn) return null;
+    if (/^\d{4}-\d{2}$/.test(pn)) { if (n.indexOf(pn) === 0 && /^\d{3}$/.test(n.slice(pn.length))) ser = n.slice(pn.length); }
+    else if (n.length === pn.length + 3) { if (n.slice(3) === pn && /^\d{3}$/.test(n.slice(0, 3))) ser = n.slice(0, 3); else if (n.indexOf(pn) === 0 && /^\d{3}$/.test(n.slice(pn.length))) ser = n.slice(pn.length); }
+    var form = formOf(c, ep), want = form ? SERIES[form] : '';
+    var eg = /^\d{4}-\d{2}$/.test(pn) ? pn + (want || '4') + '00' : (want || '4') + '00' + pn;
+    if (!ser) return { t: n + ' is not in the BH numbering format. It should be the job number then a 3-digit series' + (want ? ' (' + SERIES_NAME[want] + 's are ' + want + 'xx)' : ': 1xx PSA, 3xx PO, 4xx Long Form, 9xx Short Form') + ', e.g. ' + eg + '. Renumber it in Procore.' };
+    if (!/^[1349]/.test(ser)) return { t: 'Series ' + ser + ' is not a BH commitment series (1xx PSA, 3xx PO, 4xx Long Form, 9xx Short Form).' };
+    if (want && ser.charAt(0) !== want) return { t: 'Series ' + ser.charAt(0) + 'xx is for ' + SERIES_NAME[ser.charAt(0)] + 's, but this is a ' + SERIES_NAME[want] + ' (' + want + 'xx).' };
+    return null;
+  }
   function buyCheck(c, type) {
     var T = D().pcTerms(), rp = c.retainage_percent == null || c.retainage_percent === '' ? null : Number(c.retainage_percent);
     if (rp == null) return { k: 'mut', t: '—' };
@@ -166,19 +189,19 @@
     if (stale()) return;
     var all = (R.woc || []).map(function (c) { return { c: c, ep: 'work_order_contracts' }; }).concat((R.poc || []).map(function (c) { return { c: c, ep: 'purchase_order_contracts' }; }));
     all.sort(function (a, b) { return String(a.c.number).localeCompare(String(b.c.number)); });
-    var total = 0, exec = 0, issues = 0;
+    var total = 0, exec = 0, issues = 0, badNum = 0;
     var rows = all.map(function (x) {
-      var c = x.c, type = typeOf(c, x.ep), ck = buyCheck(c, type), v = Number(c.grand_total || 0), key = x.ep + ':' + c.id, open = !!H.open[key];
-      total += v; if (c.executed) exec++; if (ck.k === 'bad' || ck.k === 'warn') issues++;
+      var c = x.c, type = typeOf(c, x.ep), ck = buyCheck(c, type), nk = numCheck(c, x.ep), v = Number(c.grand_total || 0), key = x.ep + ':' + c.id, open = !!H.open[key];
+      total += v; if (c.executed) exec++; if (nk) badNum++; if (ck.k === 'bad' || ck.k === 'warn') issues++;
       var st = c.status === 'Approved' && c.executed ? ['ok', 'Executed'] : c.status === 'Draft' ? ['mut', 'Draft'] : c.status === 'Approved' ? ['warn', 'Not executed'] : ['warn', c.status || '—'];
       var lines = H.lines[key];
       return '<tr class="hub-buyrow' + (open ? ' is-open' : '') + '" data-key="' + esc(key) + '" tabindex="0" aria-expanded="' + open + '">' +
-        '<td><span class="hub-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><a class="hub-pclink" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener" title="Open ' + esc(c.number) + ' in Procore"><b>' + esc(c.number) + '</b> <span aria-hidden="true">↗</span></a></td><td>' + esc((c.vendor && (c.vendor.company || c.vendor.name)) || '') + '</td><td class="mut">' + esc(c.title || '') + '</td><td>' + esc(type) + '</td>' +
+        '<td><span class="hub-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><a class="hub-pclink" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener" title="Open ' + esc(c.number) + ' in Procore"><b>' + esc(c.number) + '</b> <span aria-hidden="true">↗</span></a>' + (nk ? '<div class="hub-numflag" title="' + esc(nk.t) + '">⚠ ' + esc(nk.t) + '</div>' : '') + '</td><td>' + esc((c.vendor && (c.vendor.company || c.vendor.name)) || '') + '</td><td class="mut">' + esc(c.title || '') + '</td><td>' + esc(type) + '</td>' +
         '<td class="num">' + money(v) + '</td><td><span class="hub-pill ' + st[0] + '">' + esc(st[1]) + '</span></td><td class="hub-ck ' + ck.k + '">' + esc(ck.t) + '</td><td>' + sovChip(x) + '</td></tr>' +
         (open ? '<tr class="hub-lines"><td colspan="8">' + (x.ep === 'work_order_contracts' ? sovPanel(c) : '') + '<a class="hub-pclink small" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener">Open ' + esc(c.number) + ' in Procore ↗</a>' +
           (c.status === 'Draft' ? '<span class="hub-draftacts"><button type="button" class="bh-btn-outline" data-editdraft="' + esc(key) + '">Edit this Draft</button><button type="button" class="bh-btn-outline" data-deldraft="' + esc(key) + '">Delete Draft</button></span><div class="hub-editslot" data-editslot="' + esc(c.id) + '"></div>' : '') + (lines === 'loading' ? '<span class="bh-caption">Loading cost codes…</span>' : lines && lines.error ? '<span class="hub-ck bad">' + esc(lines.error) + '</span>' : linesTable(lines || [])) + '</td></tr>' : '');
     });
-    el.innerHTML = '<div class="hub-kpis small">' + [['Commitments', all.length], ['Committed', money(total).replace(/\.\d\d$/, '')], ['Executed', exec + ' of ' + all.length], ['Prime contract issues', issues]].map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(String(k[1])) + '</b></div>'; }).join('') + '</div>' +
+    el.innerHTML = '<div class="hub-kpis small">' + [['Commitments', all.length], ['Committed', money(total).replace(/\.\d\d$/, '')], ['Executed', exec + ' of ' + all.length], ['Prime contract issues', issues]].concat(badNum ? [['Wrong number format', badNum]] : []).map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(String(k[1])) + '</b></div>'; }).join('') + '</div>' +
       '<div class="bh-table-wrap"><table class="bh-table hub-table"><thead><tr><th>Number</th><th>Trade partner</th><th>Scope</th><th>Type</th><th class="num">Value</th><th>Status</th><th>Prime contract check</th><th>SOV breakdown</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
     $('#t-commitments').textContent = all.length + ' commitments · ' + (all.length - exec) + ' not executed';
     if (D().redraw) D().redraw();   // puts an open Edit this Draft card back under its row
@@ -1259,6 +1282,7 @@
   document.addEventListener('drop', function (e) { var v = e.target.closest && e.target.closest('#v-pay'); if (!v || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) return; e.preventDefault(); checkPdf(e.dataTransfer.files[0]); });
 
   window.BHHub = {
+    numCheck: function (c, ep) { return numCheck(c, ep); },
     readJson: function (p, d) { return readJson(p, d); }, apData: function () { return apData(); }, writeJson: function (p, o) { return writeJson(p, o); },
     refreshBuy: function () { H.lines = {}; if (H.view === 'commitments' && D() && D().S.project) renderBuy().catch(function (e) { D().msg(e.message, true); }); },
     sovAsk: function (c, to, opts) { return sovAsk(c, to, opts); },

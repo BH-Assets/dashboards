@@ -911,6 +911,8 @@
     /* editing a Draft already in Procore (9 Dec 2026) */
     if (row.editMissing) bad('Commitment ' + row.editNumber + ' is not on this job in Procore. Clear the Commitment # to create it as new, or fix the number.');
     if (row.editId) {
+      var nk = window.BHHub && window.BHHub.numCheck && window.BHHub.numCheck({ number: row.editNumber, id: row.editId }, row.editEp);   // 10 Dec 2026: wrong-format numbers are flagged
+      if (nk) warn(nk.t);   // flag only (Tiffany, 10 Dec 2026): the number is fixed in Procore, not here
       if (TYPES[row.type].ep !== row.editEp) bad('The Type on this row (' + TYPES[row.type].label + ') does not match ' + row.editNumber + ' in Procore (' + (row.editEp === 'purchase_order_contracts' ? 'a purchase order' : 'a subcontract') + ').');
       if (row.fromSheet && !row.notDraft && !row.done) {
         var P = row.preview, D = P && P.base ? rowDiff(row) : null;
