@@ -347,3 +347,24 @@ body.hub-page{background:#f7f5f1;margin:0}
 .cd-prev ul{margin:4px 0 6px 18px;padding:0}
 .cd-prev li{margin:2px 0}
 .cd-prev .cd-check{display:flex;gap:6px;align-items:flex-start;margin-top:4px}
+/* Setup list (9 Dec 2026) */
+.su-wrap{margin-bottom:26px}
+.su-box{border:1px solid #d9d6d7;background:#fff;padding:14px 16px}
+.su-head{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.su-head>div:first-child{flex:1 1 380px}
+.su-acts{flex-wrap:wrap;justify-content:flex-end}
+.su-sum{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:13px;margin:10px 0;padding:8px 0;border-top:1px solid #eee;border-bottom:1px solid #eee}
+.su-sum .su-save{margin-left:auto;color:#484b4d}
+.su-sum .bad,.su-table .bad{color:#9b1c1c}
+.su-table td{vertical-align:top;font-size:13px}
+.su-table tr.is-made td{color:#6b6e70;background:#fafafa}
+.su-in{width:100%;box-sizing:border-box;font:13px var(--bh-font);border:1px solid #e8e6e7;padding:5px 6px;background:#fff}
+.su-in[data-missing]{border-color:#b7791f}
+.su-line{display:flex;gap:6px;align-items:center;margin:2px 0;flex-wrap:wrap}
+.su-code{font-weight:600;white-space:nowrap}
+.su-nm{color:#484b4d;flex:1 1 120px;min-width:0}
+.su-amt{width:96px;text-align:right;font:13px var(--bh-font);border:1px solid #e8e6e7;padding:3px 5px}
+.su-bud{font-size:11.5px;color:#6b6e70;white-space:nowrap}
+.su-x{border:0;background:none;cursor:pointer;color:#484b4d;font-size:13px;padding:0 4px}
+.su-bought{margin-top:10px;font-size:13px}
+.su-bought summary{cursor:pointer;color:#484b4d}

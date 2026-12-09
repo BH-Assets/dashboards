@@ -1258,12 +1258,13 @@
   document.addEventListener('drop', function (e) { var v = e.target.closest && e.target.closest('#v-pay'); if (!v || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) return; e.preventDefault(); checkPdf(e.dataTransfer.files[0]); });
 
   window.BHHub = {
+    readJson: function (p, d) { return readJson(p, d); }, writeJson: function (p, o) { return writeJson(p, o); },
     refreshBuy: function () { H.lines = {}; if (H.view === 'commitments' && D() && D().S.project) renderBuy().catch(function (e) { D().msg(e.message, true); }); },
     sovAsk: function (c, to, opts) { return sovAsk(c, to, opts); },
     job: function () { H.sov = null; H.rows = null; H.sel = null; H.job = null; H.lines = {}; H.open = {}; H.period = null; summary(); if (H.view !== 'prime') this.show(H.view); },
     summary: summary,
     signedIn: function () { if (H.view === 'pay') loadMine(); },
     ready: function () { var m = location.hash.match(/^#pay\/item\/(\d+)/); if (m || H.pendingId) openPay(m ? m[1] : H.pendingId); },
-    show: function (v) { H.view = v; if (v === 'pay' && D() && D().account()) loadMine(); if (!D() || !D().S.project) return; if (v === 'commitments') renderBuy().catch(function (e) { D().msg(e.message, true); }); else if (v === 'pay') loadPay(false); else if (v === 'email') loadEmail(); }
+    show: function (v) { H.view = v; if (v === 'pay' && D() && D().account()) loadMine(); if (!D() || !D().S.project) return; if (v === 'commitments' && window.BHSetup) window.BHSetup.ensure(); if (v === 'commitments') renderBuy().catch(function (e) { D().msg(e.message, true); }); else if (v === 'pay') loadPay(false); else if (v === 'email') loadEmail(); }
   };
 })();

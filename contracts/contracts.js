@@ -655,7 +655,7 @@
       if (row.done) state = '<span class="bh-chip">' + (row.editId ? 'Updated' : 'Created') + ' ' + esc(row.done) + '</span>';
       var editChip = row.editId ? (row.notDraft ? '<span class="bh-chip is-bad">' + esc(row.notDraft) + ' in Procore</span>' : '<span class="bh-chip">Editing Draft</span>') : row.editMissing ? '<span class="bh-chip is-bad">Not in Procore</span>' : '';
       return '<div class="cd-row" data-i="' + i + '"><div class="cd-row-h"><span class="num">' + esc(row.number) + '</span><span class="ttl">' + esc(row.title || 'New commitment') + ' · ' + esc(vendorName(row.vendorId)) + ' · ' + money(total) + '</span>' + editChip + issueSummary(iss) + state +
-        '<button class="bh-btn-outline" data-act="toggle">' + (row.open ? 'Hide details' : 'Details') + '</button><button class="bh-btn-outline" data-act="del">Remove</button></div>' + previewBox(row) + (!row.open ? '</div>' : '<div class="cd-row-b">' +
+        '<button class="bh-btn-outline" data-act="toggle">' + (row.open ? 'Hide details' : 'Details') + '</button>' + (row.editId || row.editMissing ? '<button class="bh-btn-outline" data-act="del" title="Close this card without saving. Nothing changes in Procore; the Draft stays as it is.">Close</button>' : '<button class="bh-btn-outline" data-act="del" title="Remove this card from the page. Nothing is sent to Procore.">Remove</button>') + '</div>' + previewBox(row) + (!row.open ? '</div>' : '<div class="cd-row-b">' +
         '<label>Type<select data-f="type"' + (row.editId ? ' disabled title="The type of a commitment already in Procore can\'t change. Delete the Draft and create it again instead."' : '') + '>' + Object.keys(TYPES).map(function (k) { return '<option value="' + k + '"' + (k === row.type ? ' selected' : '') + '>' + TYPES[k].label + '</option>'; }).join('') + '</select></label>' +
         '<label class="wide">Vendor<select data-f="vendorId">' + vOpts(row.vendorId) + '</select>' + compLine(row) + '</label>' +
         (/^PO/.test(row.type) ? '' : '<label>P&amp;P bond required<select data-f="bond"><option' + (row.bond === 'No' ? ' selected' : '') + '>No</option><option' + (row.bond === 'Yes' ? ' selected' : '') + '>Yes</option></select></label>') +
@@ -1090,8 +1090,16 @@
         else log(ready[i].number + ': FAILED — ' + e.message + (e.body ? ' ' + JSON.stringify(e.body).slice(0, 300) : ''));
       }
     }
-    S.ref = null; await loadRef(); drawRows();
-    if (window.BHHub && window.BHHub.refreshBuy) window.BHHub.refreshBuy();   // the Commitments in Procore list shows what was just created or changed
+    /* refresh once the log is done (Tiffany, 9 Dec 2026): reload the job's commitments from Procore, clear the cards that
+       went through (the log keeps what happened), and redraw the Procore list and the Setup list. Failed or skipped cards stay. */
+    S.ref = null; await loadRef();
+    var nDone = S.rows.filter(function (r) { return r.done; }).length;
+    S.rows = S.rows.filter(function (r) { return !r.done; });
+    if (!S.rows.length) S.rows.push(newRow({ open: false }));
+    drawRows();
+    if (window.BHHub && window.BHHub.refreshBuy) window.BHHub.refreshBuy();
+    if (window.BHSetup && window.BHSetup.ensure) window.BHSetup.ensure();
+    log('— Done. Page refreshed from Procore: ' + nDone + ' card(s) cleared' + (S.rows.some(function (r) { return r.vendorId || r.title; }) ? '; the cards still showing were not created or updated.' : '.'));
     $('#cm-create').disabled = false;
   }
   function lovId(cf, label) { var o = (S.lov[cf] || []).find(function (x) { return String(x.label).toLowerCase() === String(label).toLowerCase(); }); return o ? o.id : null; }
@@ -1255,6 +1263,28 @@
     return newRow(seed);
   }
   /* Buyout tab -> "Edit this Draft": loads it from Procore into the Commitments tab */
+  /* Setup list -> New commitment cards (9 Dec 2026). Seeds carry cost codes as text ("09-720", "S"); returns problems. */
+  function addRows(seeds) {
+    var R = S.ref, probs = [], add = [];
+    seeds.forEach(function (sd) {
+      if (S.rows.some(function (r) { return !r.done && r.setupRef && String(r.setupRef) === String(sd.setupRef); })) return;   // already a card
+      var lines = (sd.lines || []).map(function (l) {
+        var cc = R.costCodes.find(function (x) { return String(x.full_code || x.code || '').replace(/\s/g, '') === String(l.code).replace(/\s/g, ''); }), tt = typeByCode(l.ctype);
+        if (!cc) probs.push('Setup row ' + sd.setupRef + ': cost code ' + l.code + ' is not on this job in Procore');
+        if (!tt) probs.push('Setup row ' + sd.setupRef + ': pick the cost type for ' + l.code);
+        return { costCodeId: cc ? String(cc.id) : '', typeId: tt ? String(tt.id) : '', desc: l.desc || sd.title, amount: l.amount };
+      });
+      var row = newRow({ open: false, setupRef: sd.setupRef, type: sd.type, vendorId: sd.vendorId ? String(sd.vendorId) : '', title: sd.title || '', lines: lines.length ? lines : [{ costCodeId: '', typeId: '', desc: '', amount: '' }] });
+      if (row.type === 'LF') row.bMode = '';
+      row.signatoryId = pickSignatory(row.vendorId, '');
+      add.push(row);
+    });
+    if (S.rows.length === 1 && !S.rows[0].vendorId && !S.rows[0].title && !S.rows[0].editId) S.rows = [];
+    S.rows = S.rows.concat(add);
+    add.forEach(function (r) { if (r.vendorId) findRider(r); });
+    drawRows();
+    return probs;
+  }
   async function editDraft(ep, id) {
     var pid = S.project.id;
     msg('Loading the Draft from Procore…');
@@ -1416,6 +1446,7 @@
       if (lost.length) log(row.number + ': Procore did NOT keep ' + lost.join(', ') + ' - fill them on the PO in Procore.'); }
     log(row.number + ': checked in Procore — ' + nAtt + ' attachment(s), retainage ' + back.retainage_percent + '%' + (miss.length ? ', custom fields NOT saved: ' + miss.join(', ') : ', custom fields saved') + '.');
     row.done = 'id ' + made.id;
+    if (row.setupRef && window.BHSetup) window.BHSetup.created(row.setupRef, row.number, made.id);   // marks the Setup list row Created
     /* 24 Nov 2026: subcontracts ask the trade partner for their SOV breakdown straight away (POs don't) */
     if (!isPO && window.BHHub && window.BHHub.sovAsk) {
       var sg = (S.ref.users || []).find(function (u) { return String(u.id) === String(row.signatoryId); }), to = sg && (sg.email_address || sg.email || sg.login);
@@ -1522,7 +1553,7 @@
 
   /* shared with hub.js (Pay apps and Reminder email tabs) */
   window.BHDesk = { S: S, CF: CF, pc: pc, pcAll: pcAll, tokens: tokens, G: G, msg: msg, esc: esc, money: money, num: num, htmlToText: htmlToText, linesOf: linesOf,
-    cfVal: cfVal, lovLabel: lovLabel, pcTerms: pcTerms, loadRef: loadRef, account: function () { return acct; }, editDraft: editDraft, deleteDraft: deleteDraft };
+    cfVal: cfVal, lovLabel: lovLabel, pcTerms: pcTerms, loadRef: loadRef, account: function () { return acct; }, editDraft: editDraft, deleteDraft: deleteDraft, addRows: addRows, TYPES: TYPES };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
