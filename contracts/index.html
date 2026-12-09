@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://contracts-api.baileyharris.com https://pay.baileyharris.com https://graph.microsoft.com https://login.microsoftonline.com https://*.sharepoint.com https://storage.procore.com https://*.procore.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; frame-src https://login.microsoftonline.com; base-uri 'self'; object-src 'none'; form-action 'self' https://login.microsoftonline.com;">
 <title>Project Hub · Bailey-Harris</title>
-<link rel="stylesheet" href="contracts.css?v=20261208c">
+<link rel="stylesheet" href="contracts.css?v=20261209b">
 <link rel="stylesheet" href="/bh-shell.css">
 <script src="/bh-shell.js" defer></script>
 </head>
@@ -63,7 +63,7 @@
       <div class="cd-head">
         <div>
           <div class="bh-section-title">New commitments</div>
-          <p class="bh-caption" id="cm-caption">Fill the <a href="bulk-template.xlsx" download="Prime Contract Validator - bulk template.xlsx">bulk template</a>, upload it, add any own Attachment B files, sign off the warnings once, then create. Commitments land in Procore as Drafts for you to review before sending.</p>
+          <p class="bh-caption" id="cm-caption">Fill the <a href="bulk-template.xlsx?v=20261209b" download="Prime Contract Validator - bulk template.xlsx">bulk template</a>, upload it, add any own Attachment B files, sign off the warnings once, then create. Commitments land in Procore as Drafts for you to review before sending. To change Drafts already in Procore, put their number in the Commitment # column and upload again (you see what each row changes before anything is applied), or use Edit this Draft on the Buyout tab.</p>
         </div>
         <div class="cd-actions cd-actions-stack">
           <div class="cd-actions">
@@ -72,7 +72,7 @@
             <button class="bh-btn-outline" id="cm-add" disabled>Add one commitment</button>
             <input type="file" id="cm-xlsx" accept=".xlsx" hidden><input type="file" id="cm-bin" accept=".docx,.pdf" multiple hidden>
           </div>
-          <button class="bh-btn" id="cm-create" disabled title="Creates any validated commitments added individually or via bulk upload in this session to Procore. Commitments that are blocked or still need your sign-off are skipped.">Create validated commitments in Procore</button>
+          <button class="bh-btn" id="cm-create" disabled title="Creates the validated new commitments in Procore, and updates the validated Drafts loaded for editing (from Buyout or a bulk upload with a Commitment #). Commitments that are blocked or still need your sign-off are skipped.">Create / update validated commitments in Procore</button>
         </div>
       </div>
       <div class="cd-pcsum" id="cm-pc"></div>
@@ -129,11 +129,11 @@
 <script src="/msal-browser.min.js"></script>
 <script src="jszip.min.js"></script>
 <script src="pdf.min.js"></script>
-<script src="contracts-docs.js?v=20261208c"></script>
-<script src="payapp-read.js?v=20261208c"></script>
-<script src="payapp-g.js?v=20261208c"></script>
-<script src="contracts.js?v=20261208c"></script>
-<script src="reminder-email.js?v=20261208c"></script>
-<script src="hub.js?v=20261208c"></script>
+<script src="contracts-docs.js?v=20261209b"></script>
+<script src="payapp-read.js?v=20261209b"></script>
+<script src="payapp-g.js?v=20261209b"></script>
+<script src="contracts.js?v=20261209b"></script>
+<script src="reminder-email.js?v=20261209b"></script>
+<script src="hub.js?v=20261209b"></script>
 </body>
 </html>

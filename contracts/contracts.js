@@ -113,6 +113,8 @@
     var t = await tokens(); opt = opt || {};
     for (var attempt = 0; ; attempt++) {
       var r = await fetch(API + path, { method: opt.method || 'GET', headers: Object.assign({ Authorization: 'Bearer ' + t.idToken }, opt.headers || {}), body: opt.body });
+      /* 9 Dec 2026: the Worker passes Procore's rate-limit headers on; bulk runs pace themselves on these (rlGate) */
+      var rlL = Number(r.headers.get('X-Rate-Limit-Limit')); if (rlL) S.rl = { limit: rlL, remaining: Number(r.headers.get('X-Rate-Limit-Remaining')), reset: Number(r.headers.get('X-Rate-Limit-Reset')), at: Date.now() };
       if (r.status === 401 && attempt === 0) { t = await tokens(true); continue; }
       if (r.status === 429 && attempt < 4) {   // Procore rate limit: wait and try again
         var wait = Number(r.headers.get('Retry-After')) || (3 + attempt * 5);
@@ -130,7 +132,10 @@
       return j;
     }
   }
-  function pc(method, path, body, isForm) {
+  var sleep = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+  async function pc(method, path, body, isForm) {
+    /* 9 Dec 2026: Limit 25 = Procore's 10-second spike window; when it is nearly used, wait it out instead of earning a 429 */
+    var rl = S.rl; if (rl && rl.limit <= 25 && rl.remaining < 5 && Date.now() - rl.at < 10000) { S.rl = null; await sleep(10000 - (Date.now() - rl.at)); }
     var h = { 'X-Procore-Method': method, 'X-Procore-Path': path };
     if (body && !isForm) h['Content-Type'] = 'application/json';
     return api('/procore', { method: 'POST', headers: h, body: body ? (isForm ? body : JSON.stringify(body)) : undefined });
@@ -580,7 +585,10 @@
   /* who is signed in, for the validation log and sign-off (7 Dec 2026: Procore's /me can come back without a name) */
   function whoName() {
     var m = S.me || {}, u = m.id && S.ref && (S.ref.users || []).find(function (x) { return String(x.id) === String(m.id); });
-    return m.name || (u && u.name) || (acct && (acct.name || acct.username)) || m.login || (u && u.email_address) || 'me';
+    // 8 Dec 2026: Procore's /me can send name " " (blank first + last), so each candidate is trimmed before it counts
+    var c = [m.name, u && u.name, acct && acct.name, acct && acct.username, m.login, u && u.email_address];
+    for (var i = 0; i < c.length; i++) { var v = String(c[i] == null ? '' : c[i]).trim(); if (v) return v; }
+    return 'me';
   }
   /* the cost type's code ("S", "O", "OC", "SVC"); 30 Nov 2026: was its first letter, so "O" matched "OC Owner Cost (Do Not Use)" */
   var typeCode = function (t) { return String((t && (t.code || t.name)) || '').trim().toUpperCase(); };
@@ -628,7 +636,7 @@
   }
   function drawRows() {
     var R = S.ref, taken = [];
-    S.rows.forEach(function (row) { row.number = nextNumber(row.type, taken); taken.push(row.number); });
+    S.rows.forEach(function (row) { row.number = row.editId || row.editMissing ? row.editNumber : nextNumber(row.type, taken); taken.push(row.number); });   // an edited Draft keeps its number (9 Dec 2026)
     $('#c-rows').textContent = S.rows.length || '';
     var vOpts = function (sel) { return '<option value=""></option>' + R.vendors.map(function (v) { return '<option value="' + v.id + '"' + (String(v.id) === String(sel) ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join(''); };
     var uOpts = function (sel, vendorId) {
@@ -642,16 +650,18 @@
       var total = row.lines.reduce(function (s, l) { return s + num(l.amount); }, 0);
       var signed = acked(row, iss), hasWarn = iss.some(function (x) { return !x.bad; });
       var state = iss.some(function (x) { return x.bad; }) ? '<span class="bh-chip is-bad">Blocked</span>' : !signed ? '<span class="bh-chip is-warn">Needs PM sign-off</span>' : hasWarn ? '<span class="bh-chip is-ok">Signed off</span>' : '<span class="bh-chip is-ok">Validated</span>';
-      if (row.done) state = '<span class="bh-chip">Created ' + esc(row.done) + '</span>';
-      return '<div class="cd-row" data-i="' + i + '"><div class="cd-row-h"><span class="num">' + esc(row.number) + '</span><span class="ttl">' + esc(row.title || 'New commitment') + ' · ' + esc(vendorName(row.vendorId)) + ' · ' + money(total) + '</span>' + issueSummary(iss) + state +
-        '<button class="bh-btn-outline" data-act="toggle">' + (row.open ? 'Hide details' : 'Details') + '</button><button class="bh-btn-outline" data-act="del">Remove</button></div>' + (!row.open ? '</div>' : '<div class="cd-row-b">' +
-        '<label>Type<select data-f="type">' + Object.keys(TYPES).map(function (k) { return '<option value="' + k + '"' + (k === row.type ? ' selected' : '') + '>' + TYPES[k].label + '</option>'; }).join('') + '</select></label>' +
+      if (row.noChange && !row.done) state = '<span class="bh-chip">No change</span>';
+      if (row.done) state = '<span class="bh-chip">' + (row.editId ? 'Updated' : 'Created') + ' ' + esc(row.done) + '</span>';
+      var editChip = row.editId ? (row.notDraft ? '<span class="bh-chip is-bad">' + esc(row.notDraft) + ' in Procore</span>' : '<span class="bh-chip">Editing Draft</span>') : row.editMissing ? '<span class="bh-chip is-bad">Not in Procore</span>' : '';
+      return '<div class="cd-row" data-i="' + i + '"><div class="cd-row-h"><span class="num">' + esc(row.number) + '</span><span class="ttl">' + esc(row.title || 'New commitment') + ' · ' + esc(vendorName(row.vendorId)) + ' · ' + money(total) + '</span>' + editChip + issueSummary(iss) + state +
+        '<button class="bh-btn-outline" data-act="toggle">' + (row.open ? 'Hide details' : 'Details') + '</button><button class="bh-btn-outline" data-act="del">Remove</button></div>' + previewBox(row) + (!row.open ? '</div>' : '<div class="cd-row-b">' +
+        '<label>Type<select data-f="type"' + (row.editId ? ' disabled title="The type of a commitment already in Procore can\'t change. Delete the Draft and create it again instead."' : '') + '>' + Object.keys(TYPES).map(function (k) { return '<option value="' + k + '"' + (k === row.type ? ' selected' : '') + '>' + TYPES[k].label + '</option>'; }).join('') + '</select></label>' +
         '<label class="wide">Vendor<select data-f="vendorId">' + vOpts(row.vendorId) + '</select>' + compLine(row) + '</label>' +
         (/^PO/.test(row.type) ? '' : '<label>P&amp;P bond required<select data-f="bond"><option' + (row.bond === 'No' ? ' selected' : '') + '>No</option><option' + (row.bond === 'Yes' ? ' selected' : '') + '>Yes</option></select></label>') +
         '<label class="wide">Title<input data-f="title" value="' + esc(row.title) + '"></label>' +
         '<label>Commitment signatory (vendor)<select data-f="signatoryId">' + uOpts(row.signatoryId, row.vendorId) + '</select></label>' +
         '<label>BH signatory (project PM)<select data-f="bhSignatoryId">' + uOpts(row.bhSignatoryId) + '</select></label>' +
-        (lf ? '<label class="wide">Attachment B: choose one (required)<select data-f="bMode"' + (row.bMode ? '' : ' class="is-missing"') + '><option value=""' + (row.bMode ? '' : ' selected') + ' disabled>Choose one…</option><option value="build"' + (row.bMode === 'build' ? ' selected' : '') + '>Build it here, pre-filled from the prime contract</option><option value="own"' + (own ? ' selected' : '') + '>Upload my own; the desk checks it</option></select></label>' : '') +
+        (lf ? '<label class="wide">Attachment B: choose one (required)<select data-f="bMode"' + (row.bMode ? '' : ' class="is-missing"') + '><option value=""' + (row.bMode ? '' : ' selected') + ' disabled>Choose one…</option><option value="build"' + (row.bMode === 'build' ? ' selected' : '') + '>Build it here, pre-filled from the prime contract</option><option value="own"' + (own ? ' selected' : '') + '>Upload my own; the desk checks it</option>' + (row.editId ? '<option value="keep"' + (row.bMode === 'keep' ? ' selected' : '') + '>Keep the Attachment B already in Procore</option>' : '') + '</select></label>' : '') +
         (lf && own ? '<label class="full">Your Attachment B (Word or PDF). The desk checks it against the prime contract and attaches it as is.<input type="file" data-own-b accept=".docx,.pdf">' + (row.ownB ? '<span class="bh-caption">' + esc(row.ownB.name) + (row.ownB.reading ? ' — reading…' : '') + '</span>' : '') + '</label>' : '') +
         (lf && row.bMode === 'build' ? '<label class="wide">Scope name (Attachment B)<input data-f="scopeName" value="' + esc(row.scopeName) + '" placeholder="e.g. Drywall and Framing"></label>' +
               '<label class="wide">Submittal deadline<input data-f="submittalDate" value="' + esc(row.submittalDate) + '" placeholder="e.g. Friday, December 18, 2026"></label>' +
@@ -681,12 +691,15 @@
             '<label class="cd-check"><input type="checkbox" data-f="reqProf"' + (row.reqProf ? ' checked' : '') + '><span><b>Professional Liability required.</b> When Attachment B includes design-build, delegated design, engineering, or stamped drawings or calculations.' + hint(hp) + '</span></label>' +
             '<label class="cd-check"><input type="checkbox" data-f="reqPoll"' + (row.reqPoll ? ' checked' : '') + '><span><b>Pollution Liability required.</b> When Attachment B includes hazardous materials, abatement, demolition of contaminated material, or work that could release pollutants.' + hint(hq) + '</span></label></div>';
         })() : '') +
+        (row.editId ? '<label class="full cd-check"><input type="checkbox" data-f="replaceAtt"' + (row.replaceAtt ? ' checked' : '') + '><span><b>Replace the attachments in Procore</b> with ones rebuilt from this row: ' + attList(row).join(', ') + '. The old copies are removed. Attachment A, the rider and anything else on the commitment stay as they are. Leave unticked to change only the fields and lines.</span></label>' :
         '<label class="wide">Rider<select data-f="riderPick">' + riderOpts(row) + '</select></label>' +
-        '<div class="wide bh-caption" style="align-self:end">Attachments: ' + (lf ? 'A (copied from the job), ' : '') + T.att.map(function (a) { a = fKey(row, a); return a === 'B' ? (own ? 'B (yours)' : 'B (built)') : /^F-/.test(a) ? (compFor(row.vendorId).global ? 'F (Global)' : 'F (' + a.slice(2) + ')') : a; }).join(', ') + '</div>' +
+        '<div class="wide bh-caption" style="align-self:end">Attachments: ' + (lf ? 'A (copied from the job), ' : '') + T.att.map(function (a) { a = fKey(row, a); return a === 'B' ? (own ? 'B (yours)' : 'B (built)') : /^F-/.test(a) ? (compFor(row.vendorId).global ? 'F (Global)' : 'F (' + a.slice(2) + ')') : a; }).join(', ') + '</div>') +
         (iss.length ? '<ul class="cd-issues">' + iss.map(function (x) { return '<li class="' + (x.bad ? 'bad' : 'warn') + '">' + esc(x.t) + '</li>'; }).join('') + '</ul>' : '') +
         '</div></div>');
     }).join('') + signoffPanel();
   }
+  /* the attachments an edit rebuilds (9 Dec 2026): every hub-built one except a kept B; A and the rider are left alone */
+  function attList(row) { return TYPES[row.type].att.map(function (a) { return fKey(row, a); }).filter(function (a) { return !(a === 'B' && row.bMode === 'keep'); }).map(function (a) { return a === 'B' ? 'B' : /^F-/.test(a) ? 'F' : a; }); }
   function vendorName(id) { var v = S.ref && S.ref.vendors.find(function (x) { return String(x.id) === String(id); }); return v ? v.name : 'no vendor'; }
   function compLine(row) {
     if (!row.vendorId) return '';
@@ -702,7 +715,7 @@
   }
   /* one sign-off for every warning in the batch; red items still block their own rows */
   function signoffPanel() {
-    var pend = S.rows.filter(function (r) { return !r.done; }).map(function (r) { return { r: r, iss: issues(r) }; })
+    var pend = S.rows.filter(function (r) { return !r.done && !r.noChange; }).map(function (r) { return { r: r, iss: issues(r) }; })
       .filter(function (x) { return !x.iss.some(function (i) { return i.bad; }) && warnKey(x.iss); });
     if (!pend.length) return '';
     var all = pend.every(function (x) { return acked(x.r, x.iss); }), n = pend.reduce(function (s, x) { return s + x.iss.length; }, 0);
@@ -852,7 +865,7 @@
     }
     if (row.type === 'LF' && !row.bMode) bad('Attachment B: choose "Build it here" or "Upload my own".');
     else if (row.type === 'LF' && row.bMode === 'own') checkOwnB(row).forEach(function (x) { out.push(x); });
-    else if (row.type === 'LF') {
+    else if (row.type === 'LF' && row.bMode === 'build') {
       if (!row.scopeName.trim()) bad('Add the scope name for Attachment B.');
       if (!linesOf(row.inclusions).length) warn('No inclusions entered; Attachment B will have an empty scope list.');
       if (!row.submittalDate.trim()) bad('Add the submittal deadline for Attachment B.');
@@ -883,6 +896,24 @@
     }
     if (row.rider && row.rider.matches && row.rider.matches.length > 1 && !row.riderPick) bad('Several approved riders match this vendor; pick one.');
     if (!row.number) bad('No free commitment number left in the ' + TYPES[row.type].series + ' series.');
+    /* editing a Draft already in Procore (9 Dec 2026) */
+    if (row.editMissing) bad('Commitment ' + row.editNumber + ' is not on this job in Procore. Clear the Commitment # to create it as new, or fix the number.');
+    if (row.editId) {
+      if (TYPES[row.type].ep !== row.editEp) bad('The Type on this row (' + TYPES[row.type].label + ') does not match ' + row.editNumber + ' in Procore (' + (row.editEp === 'purchase_order_contracts' ? 'a purchase order' : 'a subcontract') + ').');
+      if (row.fromSheet && !row.notDraft && !row.done) {
+        var P = row.preview, D = P && P.base ? rowDiff(row) : null;
+        if (P === 'loading') bad('Comparing with the Draft in Procore…');
+        else if (!P || P.error) bad('The change preview did not load. Click Re-check.');
+        else if (!D.none && row.applyKey !== D.key) bad('Review what this row changes in ' + row.editNumber + ' and tick "Apply these changes".');
+        else if (!D.none && row.stale && !row.staleOk) bad(row.editNumber + ' was changed in Procore after this workbook was exported. Tick "Apply this row anyway", or remove the row.');
+        row.noChange = !!(D && D.none);
+      }
+      if (row.notDraft) bad(row.editNumber + ' is ' + row.notDraft + ' in Procore. Only Draft commitments can be changed from the hub.');
+      if (row.type === 'LF' && /^(build|own)$/.test(row.bMode) && !row.replaceAtt) bad('Tick "Replace the attachments in Procore" to swap in the new Attachment B, or set Attachment B to "Keep".');
+      var moved = (row.origVendorId != null && String(row.origVendorId) !== String(row.vendorId)) || (row.origTotal != null && Math.abs(row.origTotal - total) > 0.005);
+      if (moved && !row.replaceAtt) warn('The vendor or the total changed, but the attachments in Procore were built for the old ' + (String(row.origVendorId) !== String(row.vendorId) ? 'vendor' : 'amount') + '. Tick "Replace the attachments in Procore" unless you will fix them by hand.');
+      if (row.replaceAtt && row.type === 'LF' && !row.insChecked) warn('Professional and Pollution Liability are not stored in Procore, so they are unticked on this row. Check them under Insurance by scope before the new Attachment F is built.');
+    }
     return out;
   }
   function bindRows() {
@@ -894,15 +925,17 @@
       }
       var rEl = e.target.closest('.cd-row'); if (!rEl) return;
       var row = S.rows[+rEl.dataset.i], f = e.target.dataset.f, l = e.target.dataset.l;
+      if (e.target.hasAttribute('data-apply')) { var dd = rowDiff(row); row.applyKey = e.target.checked && dd ? dd.key : ''; drawRows(); return; }
       if (e.target.hasAttribute('data-ack')) { row.ackKey = e.target.checked ? warnKey(issues(row)) : ''; drawRows(); return; }
       if (e.target.hasAttribute('data-own-b')) { readOwnB(row, e.target.files && e.target.files[0]); return; }
-      if (f) { row[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; if (f === 'vendorId' || f === 'type') { row.rider = null; row.riderPick = ''; if (row.vendorId) findRider(row); } if (f === 'vendorId') row.signatoryId = pickSignatory(row.vendorId, ''); }
+      if (f) { row[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; if ((f === 'vendorId' || f === 'type') && !row.editId) { row.rider = null; row.riderPick = ''; if (row.vendorId) findRider(row); } if (f === 'reqProf' || f === 'reqPoll') row.insChecked = true; if (f === 'vendorId') row.signatoryId = pickSignatory(row.vendorId, ''); }
       if (l) { var j = +e.target.closest('tr').dataset.j; row.lines[j][l] = e.target.value; }
       drawRows();
     });
     host.addEventListener('click', function (e) {
       var b = e.target.closest('[data-act]'); if (!b) return;
       var rEl = b.closest('.cd-row'), row = S.rows[+rEl.dataset.i];
+      if (b.dataset.act === 'recheck') { row.applyKey = ''; row.staleOk = false; previewEdits([row]); return; }
       if (b.dataset.act === 'toggle') row.open = !row.open;
       if (b.dataset.act === 'del') S.rows.splice(+rEl.dataset.i, 1);
       if (b.dataset.act === 'addalt') row.adds = (String(row.adds || '').trim() ? String(row.adds).replace(/\s+$/, '') + '\n' : '') + b.dataset.alt + ' | ';
@@ -975,6 +1008,10 @@
           var dd = xlDate(gc(r, 'delivery date')); if (dd) { var dx = new Date(dd); row.deliveryDate = isNaN(dx) ? '' : dx.toISOString().slice(0, 10); }
         }
         row.signatoryId = pickSignatory(row.vendorId, gc(r, 'vendor signatory'));
+        row.insChecked = true;   // the sheet's Professional / Pollution liability columns are the PM's answer
+        var cno = gc(r, 'commitment #') || gc(r, 'commitment number');   // 9 Dec 2026: a number = overwrite that Draft in Procore
+        if (cno) markEdit(row, cno, /^y/i.test(gc(r, 'replace attachments')));
+        if (row.editId) { row.fromSheet = true; row.exportedAt = xlStamp(gc(r, 'exported')); }   // 9 Dec 2026: previewed against the live Draft before it can apply
         (lines[ref] || []).forEach(function (l) {
           var code = gl(l, 'cost code').replace(/\s/g, ''), tc = gl(l, 'cost type').toUpperCase().charAt(0);
           var cc = R.costCodes.find(function (x) { return String(x.full_code || x.code || '').replace(/\s/g, '') === code; });
@@ -988,10 +1025,13 @@
       add.forEach(function (row) { if (!row.lines.length) { probs.push('Ref ' + (row.ref || '?') + ' (' + row.title + ') has no cost code and amount'); row.lines.push({ costCodeId: '', typeId: '', desc: '', amount: '' }); } });
       if (!add.length) throw new Error('no commitments on the Commitments sheet.');
       if (S.rows.length === 1 && !S.rows[0].vendorId && !S.rows[0].title) S.rows = [];
-      S.rows = S.rows.concat(add);
-      add.forEach(function (r) { if (r.vendorId) findRider(r); });
+      var reEd = add.filter(function (a) { return a.editId; }).map(function (a) { return String(a.editId); });   // a re-upload replaces that Draft's row, not adds a second
+      S.rows = S.rows.filter(function (r) { return r.done || !r.editId || reEd.indexOf(String(r.editId)) < 0; }).concat(add);
+      add.forEach(function (r) { if (r.vendorId && !r.editId) findRider(r); });
       drawRows();
-      var note = add.length + ' commitment(s) loaded from ' + file.name + '. Open a row with Details to check or change it.', own = add.filter(function (r) { return r.bMode === 'own'; }).length;
+      previewEdits(add.filter(function (r) { return r.fromSheet && !r.notDraft; }));
+      var nEd = add.filter(function (r) { return r.editId || r.editMissing; }).length;
+      var note = add.length + ' commitment(s) loaded from ' + file.name + (nEd ? ' (' + nEd + ' update Drafts already in Procore)' : '') + '. Open a row with Details to check or change it.', own = add.filter(function (r) { return r.bMode === 'own'; }).length;
       if (unknown.length) note += ' Not in the project directory, pick these vendors on their rows: ' + unknown.join(', ') + '.';
       if (probs.length) note += ' ' + probs.join('; ') + '.';
       if (own) note += ' ' + own + ' Long Form(s) use their own Attachment B: click Add Attachment B files.';
@@ -1033,28 +1073,33 @@
   /* ---- create in Procore ---- */
   function log(t) { var l = $('#cm-log'); l.hidden = false; l.textContent += t + '\n'; }
   async function createReady() {
-    var ready = S.rows.filter(function (r) { var iss = issues(r); return !r.done && !iss.some(function (x) { return x.bad; }) && acked(r, iss); });
+    var ready = S.rows.filter(function (r) { var iss = issues(r); return !r.done && !r.noChange && !iss.some(function (x) { return x.bad; }) && acked(r, iss); });
     if (!ready.length) { msg('No rows are validated. Fix the items marked in red, and sign off the warnings, first.', true); return; }
     var withWarn = ready.filter(function (r) { return warnKey(issues(r)); }).map(function (r) { return r.number; });
-    if (!confirm('Create ' + ready.length + ' Draft commitment(s) in Procore on ' + (S.project.project_number || S.project.name) + '?' + (withWarn.length ? '\n\n' + withWarn.join(', ') + ' differ from the prime contract or the BH standard, and you signed off the warnings. Continue?' : ''))) return;
+    var nUpd = ready.filter(function (r) { return r.editId; }).length, nNew = ready.length - nUpd;
+    var what = (nNew ? 'Create ' + nNew + ' Draft commitment(s)' : '') + (nNew && nUpd ? ' and u' : nUpd ? 'U' : '') + (nUpd ? 'pdate ' + nUpd + ' Draft commitment(s) already' : '');
+    if (!confirm(what + ' in Procore on ' + (S.project.project_number || S.project.name) + '?' + (nUpd ? '\n\nUpdates overwrite the Draft\'s fields and lines' + (ready.some(function (r) { return r.editId && r.replaceAtt; }) ? ', and replace its attachments where ticked' : '') + '. Anything not a Draft is skipped.' : '') + (withWarn.length ? '\n\n' + withWarn.join(', ') + ' differ from the prime contract or the BH standard, and you signed off the warnings. Continue?' : ''))) return;
     $('#cm-create').disabled = true; $('#cm-log').textContent = '';
-    for (var i = 0; i < ready.length; i++) {
-      try { await createOne(ready[i]); }
-      catch (e) { log(ready[i].number + ': FAILED — ' + e.message + (e.body ? ' ' + JSON.stringify(e.body).slice(0, 300) : '')); }
+    for (var i = 0; i < ready.length; i++) {   // one row at a time (Data Pipelines, 9 Dec 2026)
+      if (!(await rlGate(ready.length - i))) break;
+      try { if (ready[i].editId) await updateOne(ready[i]); else await createOne(ready[i]); }
+      catch (e) {
+        if (e.stale) { ready[i].preview = null; log(ready[i].number + ': skipped — ' + e.message); }
+        else if (e.body && e.body.not_draft) { ready[i].notDraft = e.body.status || 'not a Draft'; log(ready[i].number + ': skipped — not Draft (' + ready[i].notDraft + ' in Procore). Nothing was changed.'); }
+        else log(ready[i].number + ': FAILED — ' + e.message + (e.body ? ' ' + JSON.stringify(e.body).slice(0, 300) : ''));
+      }
     }
     S.ref = null; await loadRef(); drawRows();
     $('#cm-create').disabled = false;
   }
   function lovId(cf, label) { var o = (S.lov[cf] || []).find(function (x) { return String(x.label).toLowerCase() === String(label).toLowerCase(); }); return o ? o.id : null; }
-  async function createOne(row) {
-    var T = pcTerms(), TY = TYPES[row.type], pid = S.project.id, ep = TY.ep;
-    var vendor = S.ref.vendors.find(function (v) { return String(v.id) === String(row.vendorId); });
-    var ret = (row.type === 'PSA' || /^PO/.test(row.type)) ? 0 : T.retPct;   // PSAs and POs carry no retainage
-    var cfs = {}, isPO = ep === 'purchase_order_contracts';
+  /* the custom fields a commitment carries (create and, 9 Dec 2026, update). keepRider: an edit leaves Rider Needed? as it is in Procore */
+  function commitFields(row, keepRider) {
+    var T = pcTerms(), TY = TYPES[row.type], isPO = TY.ep === 'purchase_order_contracts', cfs = {};
     var hasRider = row.riderPick && row.riderPick !== 'none';
     if (row.bhSignatoryId) cfs['custom_field_' + CF.bhSignatory] = Number(row.bhSignatoryId);
     if (row.signatoryId) cfs['custom_field_' + CF.subSignatory] = Number(row.signatoryId);
-    if (lovId(CF.riderNeeded, hasRider ? 'Yes, attached' : 'No')) cfs['custom_field_' + CF.riderNeeded] = lovId(CF.riderNeeded, hasRider ? 'Yes, attached' : 'No');
+    if (!keepRider && lovId(CF.riderNeeded, hasRider ? 'Yes, attached' : 'No')) cfs['custom_field_' + CF.riderNeeded] = lovId(CF.riderNeeded, hasRider ? 'Yes, attached' : 'No');
     if (isPO) {
       // the PO fieldset has its own PDF Type and a Vendor Type; no billing date, bond or retainage duration
       if (lovId(CF.poPdfType, 'Purchase Order')) cfs['custom_field_' + CF.poPdfType] = lovId(CF.poPdfType, 'Purchase Order');
@@ -1080,11 +1125,237 @@
       if (cdc.link) cfs['custom_field_' + cdField] = '<p><a href="' + esc(cdc.link) + '">View compliance status - ' + esc(vendorName(row.vendorId)) + '</a></p>';
       else if (cdc.none) cfs['custom_field_' + cdField] = '<p>' + NO_PRIMARY + ' (vendor is not on the compliance dashboard).</p>';
     }
-    var need = [[CF.riderNeeded, 'Rider Needed?']];
+    var need = keepRider ? [] : [[CF.riderNeeded, 'Rider Needed?']];
     if (isPO) { need.push([CF.poPdfType, 'Purchase Order PDF Type']); need.push([CF.vendorType, 'Vendor Type']); }
     else { need.push([CF.retDuration, 'Retainage Duration']); if (TY.pdf) need.push([CF.pdfType, 'Subcontract PDF Type']); }
     var missing = need.filter(function (n) { return !cfs['custom_field_' + n[0]]; }).map(function (n) { return n[1]; });
     if (!row.bhSignatoryId || !row.signatoryId) missing.push('signatories');
+    return { cfs: cfs, missing: missing };
+  }
+  /* ================= editing and deleting Drafts (PM request 2, 9 Dec 2026) =================
+     Worker bh-contracts 827b0ca1 guards every write on an existing commitment: anything not Draft comes back 409
+     { not_draft, status } with nothing sent to Procore. See claude/hub-draft-edit-worker-2026-12-09.md. */
+  async function rlGate(left) {   // between rows of a batch: stop while BH's shared hourly allowance is low
+    var r = S.rl; if (!r || r.limit < 600 || r.remaining >= 100) return true;
+    var at = r.reset > 1e9 ? new Date(r.reset * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'the hour resets';
+    log('STOPPED: Procore\'s hourly allowance for BH (shared by every pull) is down to ' + r.remaining + ' calls. ' + left + ' row(s) not done; click Create again after ' + at + '.');
+    msg('Stopped to save Procore calls: ' + left + ' row(s) not done yet. See the log.', true);
+    return false;
+  }
+  var idOf = function (v) { return v && typeof v === 'object' ? v.id : v; };
+  function lovText(cf, v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'object' && !Array.isArray(v)) return v.label || v.name || lovText(cf, v.id);
+    var o = (S.lov[cf] || []).find(function (x) { return String(x.id) === String(v); }); return o ? o.label : lovLabel(v);
+  }
+  var cName = function (a) { return String((a && (a.name || a.filename)) || ''); };
+  function findCommitment(number) {
+    var R = S.ref || {}, n = String(number || '').trim().toUpperCase(), out = null;
+    [['woc', 'work_order_contracts'], ['poc', 'purchase_order_contracts']].forEach(function (k) { (R[k[0]] || []).forEach(function (c) { if (!out && String(c.number || '').trim().toUpperCase() === n) out = { c: c, ep: k[1] }; }); });
+    return out;
+  }
+  function markEdit(row, number, replace) {
+    var hit = findCommitment(number);
+    row.editNumber = hit ? hit.c.number : String(number).trim();
+    if (!hit) { row.editMissing = true; return; }
+    row.editId = hit.c.id; row.editEp = hit.ep;
+    if (hit.c.status && hit.c.status !== 'Draft') row.notDraft = hit.c.status;
+    row.origVendorId = hit.c.vendor ? hit.c.vendor.id : null;
+    row.origTotal = hit.c.grand_total != null ? Number(hit.c.grand_total) : null;
+    if (row.type === 'LF' && !row.bMode) row.bMode = 'keep';
+    row.replaceAtt = replace || (row.type === 'LF' && /^(build|own)$/.test(row.bMode));
+  }
+  /* ---- re-upload preview (9 Dec 2026): a workbook row with a Commitment # is compared with the live Draft before it can
+     apply, so an older workbook can't silently undo edits made in the desk or in Procore. ~2 Procore reads per row. ---- */
+  function xlStamp(v) {
+    v = String(v || '').trim(); if (!v) return '';
+    if (/^\d+(\.\d+)?$/.test(v) && Number(v) > 20000) return new Date(Date.UTC(1899, 11, 30) + Number(v) * 864e5).toISOString();   // Excel date-time (UTC as written by the hub export)
+    var d = new Date(v); return isNaN(d) ? '' : d.toISOString();
+  }
+  async function previewEdits(rows) {
+    var pid = S.project.id;
+    rows.forEach(function (r) { r.preview = 'loading'; });
+    drawRows();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (S.rl && S.rl.limit >= 600 && S.rl.remaining < 100) { r.preview = { error: 'not checked: Procore\'s hourly allowance for BH is low. Click Re-check later.' }; continue; }
+      try {
+        var c = await pc('GET', '/rest/v1.0/' + r.editEp + '/' + r.editId + '?project_id=' + pid);
+        if (c.status !== 'Draft') { r.notDraft = c.status; r.preview = null; continue; }
+        var items = await pcAll('/rest/v1.0/' + r.editEp + '/' + r.editId + '/line_items?project_id=' + pid);
+        r.preview = { base: rowFromProcore(c, r.editEp, items), at: c.updated_at || '' };
+        r.baseUpdatedAt = c.updated_at || '';
+        r.stale = !!(r.exportedAt && c.updated_at && new Date(c.updated_at) > new Date(r.exportedAt));
+      } catch (e) { r.preview = { error: 'could not read the Draft from Procore (' + e.message + '). Click Re-check.' }; }
+    }
+    drawRows();
+  }
+  function userName(id) { var u = id && (S.ref.users || []).find(function (x) { return String(x.id) === String(id); }); return u ? (u.name || ((u.first_name || '') + ' ' + (u.last_name || ''))).trim() : id ? '#' + id : ''; }
+  function lineLabel(l) {
+    var cc = (S.ref.costCodes || []).find(function (x) { return String(x.id) === String(l.costCodeId); }), t = (S.ref.types || []).find(function (x) { return String(x.id) === String(l.typeId); });
+    return ((cc ? cc.full_code || cc.code : '?') + (t ? '.' + (t.code || t.name) : '')) + (l.desc ? ' ' + l.desc : '');
+  }
+  /* what applying this row would change, worked out live from the card (so edits on the card show straight away) */
+  function rowDiff(row) {
+    var B = row.preview && row.preview.base; if (!B) return null;
+    var out = { fields: [], lines: [], att: row.replaceAtt ? attList(row) : [] }, isPO = /^PO/.test(row.type);
+    var f = function (label, a, b) { a = String(a == null ? '' : a).trim(); b = String(b == null ? '' : b).trim(); if (a !== b) out.fields.push({ f: label, from: a, to: b }); };
+    f('Vendor', vendorName(B.vendorId), vendorName(row.vendorId));
+    f('Title', B.title, row.title);
+    f('Vendor signatory', userName(B.signatoryId), userName(row.signatoryId));
+    f('BH signatory', userName(B.bhSignatoryId), userName(row.bhSignatoryId));
+    if (!isPO) f('P&P bond', B.bond, row.bond);
+    if (isPO) { f('Bill to', B.billTo, row.billTo); f('Ship to', B.shipTo, row.shipTo); f('Payment terms', B.payTerms, row.payTerms); f('Delivery date', B.deliveryDate, row.deliveryDate); f('Assigned to', userName(B.assigneeId), userName(row.assigneeId)); }
+    if (/^(SF|PSA)$/.test(row.type)) { f('Inclusions', B.inclusions, linesOf(row.inclusions).join('\n')); f('Exclusions', B.exclusions, linesOf(row.exclusions).join('\n')); }
+    if (row.type !== 'LF') f('Description', B.description, row.description);
+    // lines, matched the way updateOne matches them: line id, then cost code + type
+    var used = {};
+    row.lines.forEach(function (l) {
+      var hit = (l.liId && B.lines.find(function (x) { return String(x.liId) === String(l.liId) && !used[x.liId]; })) || B.lines.find(function (x) { return !used[x.liId] && String(x.costCodeId) === String(l.costCodeId) && String(x.typeId) === String(l.typeId); });
+      if (!hit) { out.lines.push({ k: 'add', t: lineLabel(l), to: num(l.amount) }); return; }
+      used[hit.liId] = 1;
+      if (Math.abs(num(hit.amount) - num(l.amount)) > 0.005 || String(hit.desc || '') !== String(l.desc || row.title)) out.lines.push({ k: 'chg', t: lineLabel(l), from: num(hit.amount), to: num(l.amount), d: String(hit.desc || '') !== String(l.desc || row.title) ? [hit.desc, l.desc || row.title] : null });
+    });
+    B.lines.forEach(function (x) { if (x.liId && !used[x.liId]) out.lines.push({ k: 'del', t: lineLabel(x), from: num(x.amount) }); });
+    out.none = !out.fields.length && !out.lines.length && !out.att.length;
+    out.key = JSON.stringify([out.fields, out.lines, out.att]);
+    return out;
+  }
+  function previewBox(row) {
+    if (!row.fromSheet || !row.editId || row.notDraft || row.done) return '';
+    var P = row.preview;
+    if (P === 'loading') return '<div class="cd-prev"><span class="bh-caption">Comparing with the Draft in Procore…</span></div>';
+    if (!P) return '<div class="cd-prev"><button class="bh-btn-outline" data-act="recheck">Re-check against Procore</button></div>';
+    if (P.error) return '<div class="cd-prev is-bad">Change preview ' + esc(P.error) + ' <button class="bh-btn-outline" data-act="recheck">Re-check</button></div>';
+    var D = rowDiff(row);
+    if (D.none) return '<div class="cd-prev"><b>No change</b>: this row matches the Draft in Procore, so it is skipped.</div>';
+    var tx = function (v) { v = String(v || ''); return v ? esc(v.length > 120 ? v.slice(0, 120) + '…' : v).replace(/\n/g, ' / ') : '<i>blank</i>'; };
+    return '<div class="cd-prev' + (row.stale ? ' is-warn' : '') + '"><div class="cd-prev-h">What this row changes in ' + esc(row.editNumber) + ' (Procore as of ' + esc(P.at ? new Date(P.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'now') + ')</div><ul>' +
+      D.fields.map(function (x) { return '<li><b>' + esc(x.f) + ':</b> ' + tx(x.from) + ' → ' + tx(x.to) + '</li>'; }).join('') +
+      D.lines.map(function (x) { return '<li><b>Line ' + (x.k === 'add' ? 'added' : x.k === 'del' ? 'removed' : 'changed') + ':</b> ' + esc(x.t) + ' ' + (x.k === 'add' ? money(x.to) : x.k === 'del' ? money(x.from) : money(x.from) + ' → ' + money(x.to)) + (x.d ? ' (description ' + tx(x.d[0]) + ' → ' + tx(x.d[1]) + ')' : '') + '</li>'; }).join('') +
+      (D.att.length ? '<li><b>Attachments replaced:</b> ' + esc(D.att.join(', ')) + '</li>' : '') + '</ul>' +
+      (row.stale ? '<label class="cd-check"><input type="checkbox" data-f="staleOk"' + (row.staleOk ? ' checked' : '') + '><span><b>Changed in Procore after this workbook was exported.</b> Apply this row anyway (it overwrites those changes).</span></label>' : '') +
+      '<label class="cd-check"><input type="checkbox" data-apply' + (row.applyKey === D.key ? ' checked' : '') + '><span>Apply these changes to ' + esc(row.editNumber) + '</span></label></div>';
+  }
+  function rowFromProcore(c, ep, items) {
+    var isPO = ep === 'purchase_order_contracts', type;
+    if (isPO) type = /third|deliver|supply|off/i.test(lovText(CF.vendorType, cfVal(c, CF.vendorType))) ? 'POOFF' : 'POON';
+    else { var pt = lovText(CF.pdfType, cfVal(c, CF.pdfType)); type = /short/i.test(pt) ? 'SF' : /professional|psa/i.test(pt) ? 'PSA' : 'LF'; }
+    var lines = (items || []).map(function (li) { return { liId: li.id, costCodeId: String(idOf(li.cost_code) || li.cost_code_id || ''), typeId: String(idOf(li.line_item_type) || li.line_item_type_id || ''), desc: li.description || '', amount: Number(li.amount != null ? li.amount : li.extended_amount || 0) }; });
+    var seed = { open: true, type: type, editId: c.id, editEp: ep, editNumber: c.number, vendorId: c.vendor ? String(c.vendor.id) : '', title: c.title || '',
+      signatoryId: String(idOf(cfVal(c, CF.subSignatory)) || ''), bhSignatoryId: String(idOf(cfVal(c, CF.bhSignatory)) || ''),
+      psaSite: (c.attachments || []).some(function (a) { return /PSA On-Site/i.test(cName(a)); }) ? 'on' : 'off',
+      inclusions: htmlToText(c.inclusions), exclusions: htmlToText(c.exclusions), description: htmlToText(c.description),
+      bMode: type === 'LF' ? 'keep' : '', replaceAtt: false, lines: lines.length ? lines : [{ costCodeId: '', typeId: '', desc: '', amount: '' }],
+      origVendorId: c.vendor ? c.vendor.id : null, origTotal: lines.reduce(function (s, l) { return s + num(l.amount); }, 0) };
+    if (!isPO) seed.bond = /^y/i.test(lovText(CF.bond, cfVal(c, CF.bond))) ? 'Yes' : 'No';
+    if (isPO) { seed.billTo = c.bill_to_address || ''; seed.shipTo = c.ship_to_address || ''; seed.payTerms = c.payment_terms || ''; seed.deliveryDate = String(c.delivery_date || '').slice(0, 10); seed.assigneeId = String(idOf(c.assignee) || c.assignee_id || ''); }
+    return newRow(seed);
+  }
+  /* Buyout tab -> "Edit this Draft": loads it from Procore into the Commitments tab */
+  async function editDraft(ep, id) {
+    var pid = S.project.id;
+    msg('Loading the Draft from Procore…');
+    try {
+      await loadRef();
+      var c = await pc('GET', '/rest/v1.0/' + ep + '/' + id + '?project_id=' + pid);
+      if (c.status !== 'Draft') { msg(c.number + ' is ' + c.status + ' in Procore. Only Draft commitments can be changed from the hub.', true); return; }
+      var items = await pcAll('/rest/v1.0/' + ep + '/' + id + '/line_items?project_id=' + pid);
+      var row = rowFromProcore(c, ep, items); row.baseUpdatedAt = c.updated_at || '';
+      S.rows = S.rows.filter(function (r) { return !(r.editId && String(r.editId) === String(id) && !r.done); });
+      if (S.rows.length === 1 && !S.rows[0].vendorId && !S.rows[0].title && !S.rows[0].editId) S.rows = [];
+      S.rows.unshift(row);
+      msg(c.number + ' loaded for editing. Change it, then click Create / update validated commitments. Attachments stay as they are unless you tick "Replace the attachments".');
+      if (S.show) S.show('commitments'); else drawRows();
+    } catch (e) { msg('Could not load ' + id + ' from Procore: ' + e.message, true); }
+  }
+  /* Buyout tab -> "Delete Draft". Returns 'deleted', 'void' or '' (cancelled / refused). */
+  async function deleteDraft(ep, id, label) {
+    var pid = S.project.id, path = '/rest/v1.0/' + ep + '/' + id + '?project_id=' + pid, key = ep === 'purchase_order_contracts' ? 'purchase_order_contract' : 'work_order_contract';
+    if (!confirm('Are you sure you want to delete ' + label + ' from Procore?\n\nThis deletes the Draft commitment, its lines and its attachments in Procore. It cannot be undone.')) return '';
+    try { await pc('DELETE', path); msg(label + ' deleted from Procore.'); return 'deleted'; }
+    catch (e) {
+      if (e.body && e.body.not_draft) { msg(e.message, true); return ''; }
+      if (!confirm('Procore would not delete ' + label + ' (' + e.message + '). It may have related records, such as a change order.\n\nMark it Void instead? It stays in Procore, marked Void.')) return '';
+      try { var b = {}; b[key] = { status: 'Void' }; await pc('PATCH', path, b); msg(label + ' marked Void in Procore.'); return 'void'; }
+      catch (e2) { msg('Could not delete or void ' + label + ': ' + e2.message, true); return ''; }
+    }
+  }
+  async function updateOne(row) {
+    var T = pcTerms(), TY = TYPES[row.type], pid = S.project.id, ep = row.editEp, id = row.editId, isPO = ep === 'purchase_order_contracts';
+    var key = isPO ? 'purchase_order_contract' : 'work_order_contract', base = '/rest/v1.0/' + ep + '/' + id, q = '?project_id=' + pid;
+    var vendor = S.ref.vendors.find(function (v) { return String(v.id) === String(row.vendorId); });
+    var before = await pc('GET', base + q);
+    if (before.status !== 'Draft') { var ne = new Error('not Draft'); ne.status = 409; ne.body = { not_draft: true, status: before.status }; throw ne; }
+    if (row.baseUpdatedAt && before.updated_at && before.updated_at !== row.baseUpdatedAt) { var se = new Error('changed in Procore (' + new Date(before.updated_at).toLocaleString('en-US') + ') after you ' + (row.fromSheet ? 'previewed it' : 'loaded it') + '. Nothing was changed. ' + (row.fromSheet ? 'Click Re-check on the row to see the new differences.' : 'Load it again with Edit this Draft.')); se.stale = true; throw se; }
+    var cf = commitFields(row, true), cfs = cf.cfs;
+    if (cf.missing.length) throw new Error('Not updated: the desk could not set ' + cf.missing.join(', ') + ' (option lists did not load). Reload the page and try again.');
+    var accepted = issues(row).filter(function (x) { return !x.bad; }).map(function (x) { return x.t; });
+    var vNote = 'Updated from the hub. Attachment B: ' + (row.type !== 'LF' ? 'n/a' : row.bMode === 'keep' ? 'kept' : row.bMode === 'own' ? 'PM upload (' + (row.ownB && row.ownB.name) + '), checked' : 'rebuilt on the desk') + '. ' + (accepted.length ? 'Warnings accepted by the PM: ' + accepted.join(' / ') : 'No warnings.');
+    log(row.number + ': updating ' + TY.label + ' (id ' + id + '), validated by ' + whoName() + '. ' + vNote);
+    // header fields (v1); number, status and executed are never sent
+    var c = { title: row.title, vendor_id: Number(row.vendorId), retainage_percent: (row.type === 'PSA' || isPO) ? 0 : T.retPct };
+    if (isPO) {
+      c.description = toRich('rich', row.description) || ''; c.bill_to_address = String(row.billTo || '').trim(); c.ship_to_address = String(row.shipTo || '').trim();
+      c.payment_terms = String(row.payTerms || '').trim(); c.delivery_date = row.deliveryDate || null; if (row.assigneeId) c.assignee_id = Number(row.assigneeId);
+    } else if (row.type !== 'LF') { c.inclusions = toRich('rich', row.inclusions) || ''; c.exclusions = toRich('rich', row.exclusions) || ''; c.description = toRich('rich', row.description) || ''; }
+    var hb = {}; hb[key] = c;
+    await pc('PATCH', base + q, hb);
+    // custom fields (v2): the contract date already on the Draft, else today
+    var v2 = Object.assign({ contract_date: String(before.contract_date || '').slice(0, 10) || new Date().toISOString().slice(0, 10) }, cfs);
+    await pc('PATCH', '/rest/v2.0/companies/' + CID + '/projects/' + pid + '/commitment_contracts/' + id, v2);
+    var vcf = {};
+    if (CF.validatedBy && S.me) vcf['custom_field_' + CF.validatedBy] = Number(S.me.id);
+    if (CF.validatedDate) vcf['custom_field_' + CF.validatedDate] = new Date().toISOString();
+    if (CF.validationNotes) vcf['custom_field_' + CF.validationNotes] = vNote;
+    if (Object.keys(vcf).length) { try { await pc('PATCH', '/rest/v2.0/companies/' + CID + '/projects/' + pid + '/commitment_contracts/' + id, Object.assign({}, v2, vcf)); } catch (e) { log(row.number + ': could not record the validator (' + e.message + ').'); vcf = {}; } }
+    log(row.number + ': fields saved.');
+    // lines: match the live lines by id, then by cost code + type; change, add, then remove what is left
+    var live = await pcAll(base + '/line_items' + q), used = {}, nP = 0, nA = 0, nD = 0;
+    var lcc = function (x) { return String(idOf(x.cost_code) || x.cost_code_id || ''); }, lty = function (x) { return String(idOf(x.line_item_type) || x.line_item_type_id || ''); };
+    for (var j = 0; j < row.lines.length; j++) {
+      var l = row.lines[j], amt = num(l.amount), desc = l.desc || row.title;
+      var hit = (l.liId && live.find(function (x) { return String(x.id) === String(l.liId) && !used[x.id]; })) || live.find(function (x) { return !used[x.id] && lcc(x) === String(l.costCodeId) && lty(x) === String(l.typeId); });
+      var li = { description: desc, amount: amt, cost_code_id: Number(l.costCodeId), line_item_type_id: Number(l.typeId), quantity: 1, unit_cost: amt, uom: 'LS' };
+      if (hit) {
+        used[hit.id] = 1;
+        if (Math.abs(Number(hit.amount) - amt) > 0.005 || String(hit.description || '') !== desc || lcc(hit) !== String(l.costCodeId) || lty(hit) !== String(l.typeId)) { await pc('PATCH', base + '/line_items/' + hit.id + q, { line_item: li }); nP++; }
+      } else { await pc('POST', base + '/line_items' + q, { line_item: li }); nA++; }
+    }
+    var left = live.filter(function (x) { return !used[x.id]; });
+    for (var k = 0; k < left.length; k++) { await pc('DELETE', base + '/line_items/' + left[k].id + q); nD++; }
+    log(row.number + ': lines — ' + nP + ' changed, ' + nA + ' added, ' + nD + ' removed, ' + (row.lines.length - nP - nA) + ' unchanged.');
+    // attachments: upload the rebuilt set, link it, then remove the superseded copies with a keep-list from a fresh GET
+    if (row.replaceAtt) {
+      var files = await buildAttachments(row, T, vendor, true), letters = {};
+      files.forEach(function (f) { var m = f.name.match(/^Attachment ([A-Z])\b/); if (m) letters[m[1]] = 1; });
+      var oldIds = (before.attachments || []).filter(function (a) { var m = cName(a).match(/^Attachment ([A-Z])\b/i); return m && letters[m[1].toUpperCase()]; }).map(function (a) { return String(a.id); });
+      var ups = [];
+      for (var f = 0; f < files.length; f++) {
+        try { var u = await api('/procore/upload' + q + '&name=' + encodeURIComponent(files[f].name), { method: 'POST', headers: { 'Content-Type': files[f].type }, body: new Blob([files[f].bytes], { type: files[f].type }) }); ups.push(u.uuid); }
+        catch (e) { log(row.number + ': upload failed for ' + files[f].name + ' — ' + e.message); }
+      }
+      if (!files.length || ups.length !== files.length) log(row.number + ': attachments NOT replaced — ' + (files.length ? 'not every rebuilt file uploaded' : 'nothing was rebuilt') + '. The old ones are still on the Draft.' + (ups.length ? ' Some new copies may be attached as well; check the Draft in Procore.' : ''));
+      if (ups.length) { var ab = {}; ab[key] = { upload_ids: ups }; await pc('PATCH', base + q, ab); }
+      if (files.length && ups.length === files.length) {
+        var fresh = await pc('GET', base + q), have = (fresh.attachments || []).map(function (a) { return String(a.id); });
+        var beforeIds = (before.attachments || []).map(function (a) { return String(a.id); }), added = have.filter(function (x) { return beforeIds.indexOf(x) < 0; });
+        var keep = have.filter(function (x) { return oldIds.indexOf(x) < 0; });
+        if (added.length < files.length || !keep.length) log(row.number + ': new attachments did not all show in Procore (' + added.length + ' of ' + files.length + '), so the old copies were NOT removed. Check the Draft in Procore.');
+        else if (oldIds.length) { var kb = {}; kb[key] = { attachment_ids: keep.map(Number) }; await pc('PATCH', base + q, kb); log(row.number + ': attachments replaced (' + files.map(function (x) { return x.name; }).join(', ') + '); ' + oldIds.length + ' old cop' + (oldIds.length > 1 ? 'ies' : 'y') + ' removed.'); }
+        else log(row.number + ': attached ' + files.map(function (x) { return x.name; }).join(', ') + ' (there were no older copies to remove).');
+      }
+    }
+    var back = await pc('GET', base + q);
+    var miss = Object.keys(Object.assign({}, cfs, vcf)).filter(function (k) { var v = back.custom_fields && back.custom_fields[k]; v = v && v.value !== undefined ? v.value : v; return v == null || v === ''; });
+    log(row.number + ': checked in Procore — status ' + back.status + ', ' + (back.attachments || []).length + ' attachment(s), total ' + money(Number(back.grand_total || 0)) + (miss.length ? ', custom fields NOT saved: ' + miss.join(', ') : ', custom fields saved') + '.');
+    row.done = 'id ' + id;
+  }
+  async function createOne(row) {
+    var T = pcTerms(), TY = TYPES[row.type], pid = S.project.id, ep = TY.ep;
+    var vendor = S.ref.vendors.find(function (v) { return String(v.id) === String(row.vendorId); });
+    var ret = (row.type === 'PSA' || /^PO/.test(row.type)) ? 0 : T.retPct;   // PSAs and POs carry no retainage
+    var isPO = ep === 'purchase_order_contracts', cf = commitFields(row), cfs = cf.cfs, missing = cf.missing;
     if (missing.length) throw new Error('Not created: the desk could not set ' + missing.join(', ') + ' (option lists did not load). Reload the page and try again.');
     // validator of record
     var today = new Date().toISOString().slice(0, 10), accepted = issues(row).filter(function (x) { return !x.bad; }).map(function (x) { return x.t; });
@@ -1150,7 +1421,7 @@
       catch (e) { log(row.number + ': SOV breakdown NOT requested - ' + e.message + ' Ask from the Buyout tab.'); }
     }
   }
-  async function buildAttachments(row, T, vendor) {
+  async function buildAttachments(row, T, vendor, edit) {
     var TY = TYPES[row.type], out = [], pn = (S.project.project_number ? S.project.project_number + ' ' : '') + S.project.name;
     var city = [S.project.city, S.project.state_code].filter(Boolean).join(', ');
     var d = { reqProf: row.type === 'LF' ? !!row.reqProf : undefined, reqPoll: row.type === 'LF' ? !!row.reqPoll : undefined, projectNumName: pn, projectCity: city, projectNumber: S.project.project_number || '', commitmentNumber: row.number, subName: vendor ? vendor.name : '',
@@ -1160,6 +1431,7 @@
     var DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     for (var i = 0; i < TY.att.length; i++) {
       var a = fKey(row, TY.att[i]);
+      if (a === 'B' && row.bMode === 'keep') continue;
       try {
         if (a === 'G') {
           var g = 'Attachment G - Subs Pay App - ' + (T.retPct || 5) + (/50/.test(T.retDuration) ? ' thru 50' : '') + '.xlsx';
@@ -1185,8 +1457,8 @@
         }
       } catch (e) { log(row.number + ': could not build attachment ' + a + ' — ' + e.message); }
     }
-    if (row.type === 'LF') out = (await jobAttachmentA(row)).concat(out);
-    if (row.riderPick && row.riderPick !== 'none') {
+    if (row.type === 'LF' && !edit) out = (await jobAttachmentA(row)).concat(out);
+    if (!edit && row.riderPick && row.riderPick !== 'none') {
       try { out.push({ name: row.riderPick, type: /\.pdf$/i.test(row.riderPick) ? 'application/pdf' : DOCX, bytes: await opsFile(RIDER_DIR + '/' + row.rider.folder + '/' + row.riderPick) }); }
       catch (e) { log(row.number + ': could not fetch the rider — ' + e.message); }
     }
@@ -1231,6 +1503,7 @@
       if (v === 'commitments' && S.project) renderRows();
       if (window.BHHub) window.BHHub.show(v);
     };
+    S.show = function (v) { history.replaceState(null, '', '#' + v); show(v); };   // Buyout's Edit this Draft opens the Commitments tab (9 Dec 2026)
     $$('[data-view]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.view); show(a.dataset.view); }); });
     var h = (location.hash.match(/^#(prime|commitments|pay|email)\b/) || [])[1];
     show(h || 'prime');
@@ -1246,7 +1519,7 @@
 
   /* shared with hub.js (Pay apps and Reminder email tabs) */
   window.BHDesk = { S: S, CF: CF, pc: pc, pcAll: pcAll, tokens: tokens, G: G, msg: msg, esc: esc, money: money, num: num, htmlToText: htmlToText, linesOf: linesOf,
-    cfVal: cfVal, lovLabel: lovLabel, pcTerms: pcTerms, loadRef: loadRef, account: function () { return acct; } };
+    cfVal: cfVal, lovLabel: lovLabel, pcTerms: pcTerms, loadRef: loadRef, account: function () { return acct; }, editDraft: editDraft, deleteDraft: deleteDraft };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

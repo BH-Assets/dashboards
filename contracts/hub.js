@@ -175,7 +175,8 @@
       return '<tr class="hub-buyrow' + (open ? ' is-open' : '') + '" data-key="' + esc(key) + '" tabindex="0" aria-expanded="' + open + '">' +
         '<td><span class="hub-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><a class="hub-pclink" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener" title="Open ' + esc(c.number) + ' in Procore"><b>' + esc(c.number) + '</b> <span aria-hidden="true">↗</span></a></td><td>' + esc((c.vendor && (c.vendor.company || c.vendor.name)) || '') + '</td><td class="mut">' + esc(c.title || '') + '</td><td>' + esc(type) + '</td>' +
         '<td class="num">' + money(v) + '</td><td><span class="hub-pill ' + st[0] + '">' + esc(st[1]) + '</span></td><td class="hub-ck ' + ck.k + '">' + esc(ck.t) + '</td><td>' + sovChip(x) + '</td></tr>' +
-        (open ? '<tr class="hub-lines"><td colspan="8">' + (x.ep === 'work_order_contracts' ? sovPanel(c) : '') + '<a class="hub-pclink small" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener">Open ' + esc(c.number) + ' in Procore ↗</a>' + (lines === 'loading' ? '<span class="bh-caption">Loading cost codes…</span>' : lines && lines.error ? '<span class="hub-ck bad">' + esc(lines.error) + '</span>' : linesTable(lines || [])) + '</td></tr>' : '');
+        (open ? '<tr class="hub-lines"><td colspan="8">' + (x.ep === 'work_order_contracts' ? sovPanel(c) : '') + '<a class="hub-pclink small" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener">Open ' + esc(c.number) + ' in Procore ↗</a>' +
+          (c.status === 'Draft' ? '<span class="hub-draftacts"><button type="button" class="bh-btn-outline" data-editdraft="' + esc(key) + '">Edit this Draft</button><button type="button" class="bh-btn-outline" data-deldraft="' + esc(key) + '">Delete Draft</button></span>' : '') + (lines === 'loading' ? '<span class="bh-caption">Loading cost codes…</span>' : lines && lines.error ? '<span class="hub-ck bad">' + esc(lines.error) + '</span>' : linesTable(lines || [])) + '</td></tr>' : '');
     });
     el.innerHTML = '<div class="hub-kpis small">' + [['Commitments', all.length], ['Committed', money(total).replace(/\.\d\d$/, '')], ['Executed', exec + ' of ' + all.length], ['Prime contract issues', issues]].map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(String(k[1])) + '</b></div>'; }).join('') + '</div>' +
       '<div class="bh-table-wrap"><table class="bh-table hub-table"><thead><tr><th>Number</th><th>Trade partner</th><th>Scope</th><th>Type</th><th class="num">Value</th><th>Status</th><th>Prime contract check</th><th>SOV breakdown</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
@@ -188,6 +189,17 @@
       var cc = l.cost_code || {}, ty = l.line_item_type || {}, a = Number(l.amount != null ? l.amount : (l.extended_amount || 0)); tot += a;
       return '<tr><td>' + esc((cc.full_code || cc.code || '') + (cc.name ? ' · ' + cc.name : '')) + '</td><td>' + esc(ty.code ? ty.code + ' · ' + ty.name : ty.name || '') + '</td><td>' + esc(l.description || '') + '</td><td class="num">' + money(a) + '</td></tr>';
     }).join('') + '<tr class="tot"><td colspan="3">Total</td><td class="num">' + money(tot) + '</td></tr></tbody></table>' + (L.from ? '<div class="mut small">From the commitments pull, ' + esc(new Date(L.from).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</div>' : '');
+  }
+  async function delDraft(key, btn) {
+    var p = key.split(':'), R = D().S.ref || {}, c = ((R.woc || []).concat(R.poc || [])).find(function (x) { return String(x.id) === p[1]; });
+    if (!c) return;
+    var label = c.number + ' (' + ((c.vendor && (c.vendor.company || c.vendor.name)) || 'no vendor') + ', ' + money(Number(c.grand_total || 0)) + ')';
+    btn.disabled = true;
+    var done = await D().deleteDraft(p[0], p[1], label);
+    btn.disabled = false;
+    if (!done) return;
+    H.open[key] = false; delete H.lines[key]; D().S.ref = null;
+    renderBuy();
   }
   async function toggleBuy(key) {
     H.open[key] = !H.open[key];
@@ -816,6 +828,9 @@
     if (t.dataset && t.dataset.sovask) { sovAction('ask', t.dataset.sovask); return; }
     if (t.dataset && t.dataset.sovok) { sovAction('ok', t.dataset.sovok); return; }
     if (t.dataset && t.dataset.sovback) { sovAction('back', t.dataset.sovback); return; }
+    /* Draft commitments (PM request 2, 9 Dec 2026): edit on the Commitments tab, or delete in Procore after an "are you sure" */
+    if (t.dataset && t.dataset.editdraft) { var ek = t.dataset.editdraft.split(':'); D().editDraft(ek[0], ek[1]); return; }
+    if (t.dataset && t.dataset.deldraft) { delDraft(t.dataset.deldraft, t); return; }
     if (t.closest && t.closest('.hub-sov')) return;   // clicks inside the panel don't collapse the row
     if (t.dataset && t.dataset.file != null) { var pc = $('#pay-check'), fs = (pc && !pc.hidden && pc._files) || $('#pay-review')._files || []; if (fs[+t.dataset.file]) openFile(fs[+t.dataset.file]); return; }
     if (t.hasAttribute && t.hasAttribute('data-close')) { H.sel = null; renderPay(); return; }

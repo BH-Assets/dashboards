@@ -337,3 +337,13 @@ body.hub-page{background:#f7f5f1;margin:0}
 .cd-insq .cd-check{margin:4px 0}
 .cd-insq-hit{display:inline-block;margin-left:6px;padding:0 6px;background:#fdf1d6;color:#7a5200;font-size:12px}
 .cd-row-b .cd-insq{grid-column:1 / -1}
+.hub-draftacts{display:inline-flex;gap:8px;margin:0 0 8px 16px;vertical-align:middle}
+.hub-draftacts .bh-btn-outline{padding:4px 10px;font-size:12px}
+.hub-draftacts [data-deldraft]{color:#9b1c1c;border-color:#e3b4b4}
+.cd-prev{margin:0 12px 10px;padding:8px 12px;border:1px solid #d9d6d7;border-left:3px solid #484b4d;background:#fafafa;font-size:13px}
+.cd-prev.is-warn{border-left-color:#b7791f;background:#fffaf0}
+.cd-prev.is-bad{border-left-color:#9b1c1c;background:#fff5f5}
+.cd-prev-h{font-weight:600;margin-bottom:4px}
+.cd-prev ul{margin:4px 0 6px 18px;padding:0}
+.cd-prev li{margin:2px 0}
+.cd-prev .cd-check{display:flex;gap:6px;align-items:flex-start;margin-top:4px}
