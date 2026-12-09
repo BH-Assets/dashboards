@@ -376,3 +376,7 @@ body.hub-page{background:#f7f5f1;margin:0}
 .su-add{flex-direction:row;flex-wrap:wrap}
 .su-add select{width:auto;flex:1 1 140px}
 .su-camt{width:110px}
+.hub-editslot:not(:empty){margin:10px 0 14px;border-left:3px solid #211e1e}
+.hub-editslot .cd-row{margin:0}
+.cd-inline-foot{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-top:10px;border-top:1px solid #eee}
+.cd-inline-foot .cd-ack{flex:1 1 100%}

@@ -176,11 +176,12 @@
         '<td><span class="hub-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><a class="hub-pclink" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener" title="Open ' + esc(c.number) + ' in Procore"><b>' + esc(c.number) + '</b> <span aria-hidden="true">↗</span></a></td><td>' + esc((c.vendor && (c.vendor.company || c.vendor.name)) || '') + '</td><td class="mut">' + esc(c.title || '') + '</td><td>' + esc(type) + '</td>' +
         '<td class="num">' + money(v) + '</td><td><span class="hub-pill ' + st[0] + '">' + esc(st[1]) + '</span></td><td class="hub-ck ' + ck.k + '">' + esc(ck.t) + '</td><td>' + sovChip(x) + '</td></tr>' +
         (open ? '<tr class="hub-lines"><td colspan="8">' + (x.ep === 'work_order_contracts' ? sovPanel(c) : '') + '<a class="hub-pclink small" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener">Open ' + esc(c.number) + ' in Procore ↗</a>' +
-          (c.status === 'Draft' ? '<span class="hub-draftacts"><button type="button" class="bh-btn-outline" data-editdraft="' + esc(key) + '">Edit this Draft</button><button type="button" class="bh-btn-outline" data-deldraft="' + esc(key) + '">Delete Draft</button></span>' : '') + (lines === 'loading' ? '<span class="bh-caption">Loading cost codes…</span>' : lines && lines.error ? '<span class="hub-ck bad">' + esc(lines.error) + '</span>' : linesTable(lines || [])) + '</td></tr>' : '');
+          (c.status === 'Draft' ? '<span class="hub-draftacts"><button type="button" class="bh-btn-outline" data-editdraft="' + esc(key) + '">Edit this Draft</button><button type="button" class="bh-btn-outline" data-deldraft="' + esc(key) + '">Delete Draft</button></span><div class="hub-editslot" data-editslot="' + esc(c.id) + '"></div>' : '') + (lines === 'loading' ? '<span class="bh-caption">Loading cost codes…</span>' : lines && lines.error ? '<span class="hub-ck bad">' + esc(lines.error) + '</span>' : linesTable(lines || [])) + '</td></tr>' : '');
     });
     el.innerHTML = '<div class="hub-kpis small">' + [['Commitments', all.length], ['Committed', money(total).replace(/\.\d\d$/, '')], ['Executed', exec + ' of ' + all.length], ['Prime contract issues', issues]].map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(String(k[1])) + '</b></div>'; }).join('') + '</div>' +
       '<div class="bh-table-wrap"><table class="bh-table hub-table"><thead><tr><th>Number</th><th>Trade partner</th><th>Scope</th><th>Type</th><th class="num">Value</th><th>Status</th><th>Prime contract check</th><th>SOV breakdown</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
     $('#t-commitments').textContent = all.length + ' commitments · ' + (all.length - exec) + ' not executed';
+    if (D().redraw) D().redraw();   // puts an open Edit this Draft card back under its row
   }
   function linesTable(L) {
     if (!L.length) return '<span class="bh-caption">No line items on this commitment.</span>';
@@ -1258,7 +1259,7 @@
   document.addEventListener('drop', function (e) { var v = e.target.closest && e.target.closest('#v-pay'); if (!v || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) return; e.preventDefault(); checkPdf(e.dataTransfer.files[0]); });
 
   window.BHHub = {
-    readJson: function (p, d) { return readJson(p, d); }, writeJson: function (p, o) { return writeJson(p, o); },
+    readJson: function (p, d) { return readJson(p, d); }, apData: function () { return apData(); }, writeJson: function (p, o) { return writeJson(p, o); },
     refreshBuy: function () { H.lines = {}; if (H.view === 'commitments' && D() && D().S.project) renderBuy().catch(function (e) { D().msg(e.message, true); }); },
     sovAsk: function (c, to, opts) { return sovAsk(c, to, opts); },
     job: function () { H.sov = null; H.rows = null; H.sel = null; H.job = null; H.lines = {}; H.open = {}; H.period = null; summary(); if (H.view !== 'prime') this.show(H.view); },

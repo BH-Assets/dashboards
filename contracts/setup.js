@@ -17,9 +17,9 @@
   var SKIP = /^(00|01|50|90)-/, SELF = { L: 1, T: 1, P: 1 };
   var TYPE_OPTS = [['', 'Pick…'], ['LF', 'Long Form'], ['SF', 'Short Form'], ['PSA', 'PSA'], ['POON', 'PO on site'], ['POOFF', 'PO off site']];
   var TYPE_LABEL = { LF: 'Long Form', SF: 'Short Form', PSA: 'PSA', POON: 'PO on site', POOFF: 'PO off site' };
-  var STATUS = [['planned', 'Planned'], ['ready', 'Ready'], ['notbuying', 'Not buying…'], ['created', 'Created']];
-  /* why a budget code is not being bought (Tiffany, 9 Dec 2026): the row stays, so the code is accounted for and is not re-added */
-  var REASONS = [['', 'Pick a reason…'], ['included', 'Included in another commitment'], ['self', 'Self-performing'], ['owner', 'By owner / others'], ['removed', 'Scope removed'], ['other', 'Other']];
+  var STATUS = [['planned', 'Planned'], ['ready', 'Ready'], ['notbuying', 'No commitment needed…'], ['created', 'Created']];
+  /* why a code needs no commitment (Tiffany, 9-10 Dec 2026: everything is bought out somehow, not always on a commitment). The row stays, so the code is accounted for and is not re-added */
+  var REASONS = [['', 'Pick a reason…'], ['direct', 'Bought direct, invoiced to cost (e.g. HD Supply)'], ['included', 'Included in another commitment'], ['self', 'Self-performing'], ['owner', 'By owner / others'], ['removed', 'Scope removed'], ['other', 'Other']];
   var reasonText = function (r) { var n = r.notBuying || {}, o = REASONS.find(function (x) { return x[0] === n.reason; }); return (o && n.reason ? o[1] : 'No reason given') + (n.reason === 'included' && n.inRef ? ' (Ref ' + n.inRef + ')' : '') + (n.note ? ': ' + n.note : ''); };
   var live = function (r) { return r.status === 'planned' || r.status === 'ready'; };
   var linesSum = function (r) { return r2(r.lines.reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0)); };
@@ -74,9 +74,43 @@
   function rowsFromBudget(codes, startRef) {
     var n = startRef || 1;
     return codes.filter(function (c) { return !c.bought; }).map(function (c) {
-      var lines = c.lines.filter(function (l) { return l.budget - l.committed > 0.5; }).map(function (l) { return { code: c.code, name: c.name, ctype: l.ctype, amount: r2(l.budget - l.committed), budget: l.budget }; });
+      var lines = c.lines.filter(function (l) { return !l.covered && l.budget - l.committed > 0.5; }).map(function (l) { return { code: c.code, name: c.name, ctype: l.ctype, amount: r2(l.budget - l.committed), budget: l.budget }; });
       return lines.length ? { ref: String(n++), status: 'planned', title: c.name, type: suggestType(lines), vendorId: '', lines: lines } : null;
     }).filter(Boolean);
+  }
+  /* 10 Dec 2026: a code + type is already in Procore when any commitment on the job has a line on it, Drafts included (Drafts
+     are not in the budget's committed figure). From the shared ap_commitments.json (no Procore call). Void / terminated, and
+     Drafts titled "UNUSED - AVAILABLE" (placeholders), don't count. */
+  async function loadInProcore() {
+    var S = D().S, P = S.project, map = {};
+    try {
+      var A = await HB().apData();
+      Object.keys(A.cm || {}).forEach(function (k) {
+        var c = A.cm[k];
+        if (!(String(c.procore_project_id || '') === String(P.id) || (P.project_number && String(c.project_number || '') === String(P.project_number)))) return;
+        if (/void|terminat/i.test(c.status || '') || /unused|available/i.test(c.title || '')) return;
+        (c.codes || []).forEach(function (x) { var key = String(x.code || '').trim() + '|' + String(x.type || '').trim().toUpperCase(); (map[key] = map[key] || []).push({ number: c.number, status: c.status || '' }); });
+      });
+      X.pcAsOf = A.cmAsOf || '';
+    } catch (e) { X.pcErr = e.message; }
+    return map;
+  }
+  function markCovered() {
+    if (!X.budget || !X.budget.codes) return;
+    X.budget.codes.forEach(function (c) {
+      c.lines.forEach(function (l) { l.pc = (X.inPc || {})[c.code + '|' + l.ctype] || null; l.covered = !!l.pc || (l.committed > 0 && l.committed >= l.budget * 0.95); });
+      c.bought = c.bought || (c.lines.length > 0 && c.lines.every(function (l) { return l.covered; }));
+    });
+  }
+  /* rows planned here whose codes have all since become commitments in Procore (made outside the hub) */
+  function autoDrafted() {
+    var n = 0;
+    (X.file.rows || []).forEach(function (r) {
+      if (!live(r) || !r.lines.length) return;
+      var pcs = r.lines.map(function (l) { return (X.inPc || {})[l.code + '|' + l.ctype]; });
+      if (pcs.every(Boolean)) { r.status = 'created'; r.auto = true; r.number = pcs.reduce(function (a, p) { return a.concat(p.map(function (x) { return x.number; })); }, []).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', '); n++; }
+    });
+    return n;
   }
   var nextRef = function () { return 1 + (X.file.rows || []).reduce(function (m, r) { return Math.max(m, parseInt(r.ref, 10) || 0); }, 0); };
   var usedCodes = function () { var u = {}; (X.file.rows || []).forEach(function (r) { r.lines.forEach(function (l) { u[l.code + '|' + l.ctype] = 1; }); }); return u; };
@@ -87,11 +121,12 @@
     var pid = S.project.id; X.pid = pid; X.file = null; X.budget = null; X.sel = {}; draw();
     try {
       await D().loadRef();   // vendors and cost codes for the pickers
-      var b = await loadBudget(), f = await HB().readJson(path(), null);
+      var b = await loadBudget(), f = await HB().readJson(path(), null), pcm = await loadInProcore();
       if (X.pid !== pid) return;
-      X.budget = b;
+      X.budget = b; X.inPc = pcm; markCovered(); X.userOpen = false;
       if (!f) { f = { job: S.project.project_number, procore_id: pid, rows: b.none ? [] : rowsFromBudget(b.codes), budget_as_of: b.asOf || '', created_by: who(), updated_at: '' }; X.dirty = false; }
       X.file = f; X.loadedAt = f.updated_at || '';
+      if (f.updated_at && autoDrafted()) { X.dirty = true; setTimeout(save, 500); }
     } catch (e) { X.file = { rows: [], error: e.message }; }
     draw();
   }
@@ -127,8 +162,11 @@
     var F = X.file, B = X.budget || {}, rows = F.rows || [];
     var nPlan = rows.filter(function (r) { return r.status === 'planned'; }).length, nReady = rows.filter(function (r) { return r.status === 'ready'; }).length, nMade = rows.filter(function (r) { return r.status === 'created'; }).length;
     var toBuy = rows.filter(live).reduce(function (a, r) { return a + (hasAmt(r) ? Number(r.amount) : linesSum(r)); }, 0), nb = rows.filter(function (r) { return r.status === 'notbuying'; });
-    var used = usedCodes(), fresh = B.codes ? B.codes.filter(function (c) { return !c.bought && c.lines.some(function (l) { return !used[c.code + '|' + l.ctype] && l.budget - l.committed > 0.5; }); }).length : 0;
-    var bought = B.codes ? B.codes.filter(function (c) { return c.bought; }) : [];
+    var used = usedCodes(), fresh = B.codes ? B.codes.filter(function (c) { return !c.bought && c.lines.some(function (l) { return !l.covered && !used[c.code + '|' + l.ctype] && l.budget - l.committed > 0.5; }); }).length : 0;
+    var made = rows.filter(function (r) { return r.status === 'created'; }), onMade = {};
+    made.forEach(function (r) { r.lines.forEach(function (l) { onMade[l.code + '|' + l.ctype] = 1; }); });
+    var bought = B.codes ? B.codes.filter(function (c) { return c.bought && !c.lines.every(function (l) { return onMade[c.code + '|' + l.ctype]; }); }) : [];
+    var liveN = nPlan + nReady, collapsed = !liveN && (rows.length || bought.length) && !X.userOpen;
     var nSel = Object.keys(X.sel).filter(function (k) { return X.sel[k]; }).length;
     var head = '<div class="su-head"><div><div class="bh-section-title">Setup list</div><p class="bh-caption">' +
       (B.none ? 'No budget file for this job yet (Compliance Dashboard/snapshot_lines). Add rows from a workbook, or wait for the next budget import.' :
@@ -138,11 +176,12 @@
       (fresh ? '<button class="bh-btn-outline" data-su="addcodes">Add ' + fresh + ' new budget code' + (fresh > 1 ? 's' : '') + '</button>' : '') +
       '<button class="bh-btn-outline" data-su="export"' + (rows.length ? '' : ' disabled') + '>Export to bulk template</button><button class="bh-btn-outline" data-su="import">Fill from workbook</button><input type="file" id="su-xlsx" accept=".xlsx" hidden>' +
       '<button class="bh-btn" data-su="send"' + (nReady ? '' : ' disabled') + '>Send ' + (nReady || '') + ' Ready to New commitments</button></div></div>';
-    var sum = '<div class="su-sum"><span><b>' + nPlan + '</b> planned</span><span><b>' + nReady + '</b> ready</span><span><b>' + nMade + '</b> created</span><span>To buy <b>' + money(toBuy) + '</b></span>' + (nb.length ? '<span>' + nb.length + ' not buying</span>' : '') + (bought.length ? '<span>' + bought.length + ' code' + (bought.length > 1 ? 's' : '') + ' already bought out</span>' : '') +
+    var sum = '<div class="su-sum"><span><b>' + nPlan + '</b> planned</span><span><b>' + nReady + '</b> ready</span><span><b>' + nMade + '</b> created</span><span>To buy <b>' + money(toBuy) + '</b></span>' + (nb.length ? '<span>' + nb.length + ' need no commitment</span>' : '') + (bought.length + made.length ? '<span>' + (bought.length + made.length) + ' already in Procore</span>' : '') +
       '<span class="su-save">' + (X.conflict ? '<b class="bad">Not saved: ' + esc(X.conflict) + ' changed this list. <a href="#" data-su="reload">Reload it</a></b>' : X.saveErr ? '<b class="bad">Not saved: ' + esc(X.saveErr) + '</b>' : X.busy ? 'Saving…' : X.dirty ? 'Unsaved changes' : F.updated_at ? 'Saved ' + esc(new Date(F.updated_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + (F.updated_by ? ' by ' + esc(F.updated_by) : '') : 'Not saved yet') + '</span>' +
-      '<button class="bh-btn-outline small" data-su="fold">' + (X.open ? 'Hide list' : 'Show list') + '</button></div>';
+      '<button class="bh-btn-outline small" data-su="fold">' + (X.open && !collapsed ? 'Hide list' : 'Show list') + '</button></div>';
+    if (collapsed) { host.innerHTML = '<div class="su-box su-done"><b>Setup list</b> · Everything in this job\'s budget is in Procore or needs no commitment (' + made.length + ' row' + (made.length === 1 ? '' : 's') + ' drafted here, ' + bought.length + ' code' + (bought.length === 1 ? '' : 's') + ' already in Procore, ' + nb.length + ' with no commitment). <button class="su-link" data-su="showall">Show list</button></div>'; return; }
     if (F.error) { host.innerHTML = '<div class="su-box">' + head + '<div class="cd-msg is-bad">' + esc(F.error) + '</div></div>'; return; }
-    var over = overPlanned(), R = D().S.ref || {}, shown = rows.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return x.r.status !== 'notbuying'; });
+    var over = overPlanned(), R = D().S.ref || {}, shown = rows.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return live(x.r); });
     var lineHtml = function (r, l, j, made) {
       var k = l.code + '|' + l.ctype, ov = over[k], left = budgetLeft(l.code, l.ctype);
       return '<div class="su-line" data-j="' + j + '"><span class="su-code">' + esc(l.code + (l.ctype ? '.' + l.ctype : '')) + '</span> <span class="su-nm">' + esc(l.name || '') + '</span>' +
@@ -182,11 +221,15 @@
             '<select class="su-in" data-f="status">' + STATUS.slice(0, 3).map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === r.status ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
             (X.nb === r.ref ? '<div class="su-nb"><select class="su-in" id="su-nb-reason">' + REASONS.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' +
               '<select class="su-in" id="su-nb-in" hidden><option value="">Which row?</option>' + rows.filter(function (o) { return o !== r && o.status !== 'notbuying'; }).map(function (o) { return '<option value="' + esc(o.ref) + '">Ref ' + esc(o.ref) + ' ' + esc(o.title) + '</option>'; }).join('') + '</select>' +
-              '<input class="su-in" id="su-nb-note" placeholder="Note (required for Other)"><button class="bh-btn-outline small" data-su="nbok">Set Not buying</button><button class="bh-btn-outline small" data-su="nbcancel">Cancel</button></div>' : '') +
+              '<input class="su-in" id="su-nb-note" placeholder="Note (required for Other)"><button class="bh-btn-outline small" data-su="nbok">Set No commitment needed</button><button class="bh-btn-outline small" data-su="nbcancel">Cancel</button></div>' : '') +
             (r.status === 'ready' && iss.length ? '<div class="small bad">Needs ' + iss.join(', ') + '</div>' : r.status === 'planned' && hasAmt(r) && iss.indexOf('code lines to add up to the commitment amount') >= 0 ? '<div class="small bad">Lines don\'t match the amount</div>' : '') + (r.sent ? '<div class="small">On New commitments</div>' : '')) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
-      (nb.length ? '<details class="su-bought"' + (X.nbOpen ? ' open' : '') + '><summary>Not buying (' + nb.length + ')</summary><ul>' + rows.map(function (r, i) { return r.status !== 'notbuying' ? '' : '<li data-r="' + i + '">Ref ' + esc(r.ref) + ' ' + esc(r.title) + ' · ' + esc(r.lines.map(function (l) { return l.code + (l.ctype ? '.' + l.ctype : ''); }).join(', ')) + ' · ' + money(linesSum(r)) + ' · <i>' + esc(reasonText(r)) + '</i> <button class="su-link" data-su="unnb">Back to Planned</button></li>'; }).join('') + '</ul></details>' : '') +
-      (bought.length ? '<details class="su-bought"><summary>Already bought out (' + bought.length + ')</summary><ul>' + bought.map(function (c) { return '<li>' + esc(c.code + ' ' + c.name) + ' · committed ' + money(c.committed) + ' of ' + money(c.budget) + '</li>'; }).join('') + '</ul></details>' : '');
+      (nb.length ? '<details class="su-bought"' + (X.nbOpen ? ' open' : '') + '><summary>No commitments (' + nb.length + ')</summary><ul>' + rows.map(function (r, i) { return r.status !== 'notbuying' ? '' : '<li data-r="' + i + '">Ref ' + esc(r.ref) + ' ' + esc(r.title) + ' · ' + esc(r.lines.map(function (l) { return l.code + (l.ctype ? '.' + l.ctype : ''); }).join(', ')) + ' · ' + money(linesSum(r)) + ' · <i>' + esc(reasonText(r)) + '</i> <button class="su-link" data-su="unnb">Back to Planned</button></li>'; }).join('') + '</ul></details>' : '') +
+      (bought.length + made.length ? '<details class="su-bought"><summary>Already in Procore (' + (bought.length + made.length) + ')</summary><ul>' +
+        made.map(function (r) { return '<li>Ref ' + esc(r.ref) + ' ' + esc(r.title) + ' · ' + esc(r.lines.map(function (l) { return l.code + (l.ctype ? '.' + l.ctype : ''); }).join(', ')) + ' · <b>' + esc(r.number || 'created') + '</b>' + (r.auto ? ' (drafted in Procore)' : '') + '</li>'; }).join('') +
+        bought.map(function (c) { var pcs = c.lines.reduce(function (a, l) { return a.concat(l.pc || []); }, []).filter(function (v, i, a) { return a.findIndex(function (w) { return w.number === v.number; }) === i; });
+          return '<li>' + esc(c.code + ' ' + c.name) + ' · ' + (pcs.length ? 'on ' + pcs.map(function (x) { return '<b>' + esc(x.number) + '</b> ' + esc(x.status); }).join(', ') : 'committed ' + money(c.committed) + ' of ' + money(c.budget)) + '</li>'; }).join('') +
+        '</ul>' + (X.pcAsOf ? '<p class="bh-caption">Drafts and other commitments from the commitments pull, ' + esc(new Date(X.pcAsOf).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>' : X.pcErr ? '<p class="bh-caption">Drafts could not be checked (' + esc(X.pcErr) + '); only committed amounts from the budget are used.</p>' : '') + '</details>' : '');
     host.innerHTML = '<div class="su-box">' + head + sum + body + '</div>';
   }
 
@@ -209,7 +252,7 @@
     var used = usedCodes(), add = [];
     X.budget.codes.forEach(function (c) {
       if (c.bought) return;
-      var ls = c.lines.filter(function (l) { return !used[c.code + '|' + l.ctype] && l.budget - l.committed > 0.5; });
+      var ls = c.lines.filter(function (l) { return !l.covered && !used[c.code + '|' + l.ctype] && l.budget - l.committed > 0.5; });
       if (ls.length) add.push({ code: c.code, name: c.name, lines: ls, bought: false });
     });
     X.file.rows = X.file.rows.concat(rowsFromBudget(add, nextRef()));
@@ -339,7 +382,7 @@
     else if (a === 'nbcancel') { X.nb = null; draw(); }
     else if (a === 'nbok') {
       var rn = X.file.rows[+tr.dataset.r], why = ($('#su-nb-reason') || {}).value, inRef = ($('#su-nb-in') || {}).value, note = String(($('#su-nb-note') || {}).value || '').trim();
-      if (!why) { D().msg('Pick why this is not being bought.', true); return; }
+      if (!why) { D().msg('Pick why this needs no commitment.', true); return; }
       if (why === 'included' && !inRef) { D().msg('Pick the row whose commitment includes this scope.', true); return; }
       if (why === 'other' && !note) { D().msg('Add a short note for Other.', true); return; }
       rn.status = 'notbuying'; rn.notBuying = { reason: why, inRef: why === 'included' ? inRef : undefined, note: note || undefined, by: who(), at: new Date().toISOString() };
@@ -348,11 +391,12 @@
     else if (a === 'unnb') { var rb = X.file.rows[+b.closest('li[data-r]').dataset.r]; rb.status = 'planned'; delete rb.notBuying; X.nbOpen = true; changed(); }
     else if (a === 'addcodes') addCodes();
     else if (a === 'send') send();
-    else if (a === 'fold') { X.open = !X.open; draw(); }
+    else if (a === 'fold') { X.open = !X.open; if (X.open) X.userOpen = true; draw(); }
+    else if (a === 'showall') { X.open = true; X.userOpen = true; draw(); }
     else if (a === 'reload') { X.conflict = ''; X.dirty = false; load(); }
     else if (a === 'import') $('#su-xlsx').click();
     else if (a === 'export') exportXlsx().catch(function (er) { D().msg('Could not export: ' + er.message, true); });
   });
   function ensure() { var S = D().S; if (S.project && X.pid !== S.project.id) load(); else draw(); }
-  window.BHSetup = { load: load, ensure: ensure, created: created, _t: { rowIssues: rowIssues, overPlanned: overPlanned, budgetLeft: budgetLeft, draw: draw, rowsFromBudget: rowsFromBudget, suggestType: suggestType, X: X, combine: combine, split: split, send: send, changed: changed, exportXlsx: exportXlsx, importXlsx: importXlsx } };
+  window.BHSetup = { load: load, ensure: ensure, created: created, _t: { autoDrafted: autoDrafted, rowIssues: rowIssues, overPlanned: overPlanned, budgetLeft: budgetLeft, draw: draw, rowsFromBudget: rowsFromBudget, suggestType: suggestType, X: X, combine: combine, split: split, send: send, changed: changed, exportXlsx: exportXlsx, importXlsx: importXlsx } };
 })();

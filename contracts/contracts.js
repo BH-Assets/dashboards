@@ -646,7 +646,7 @@
     };
     var ccOpts = function (sel) { return '<option value=""></option>' + R.costCodes.map(function (c) { return '<option value="' + c.id + '"' + (String(c.id) === String(sel) ? ' selected' : '') + '>' + esc((c.full_code || c.code || '') + ' ' + (c.name || '')) + '</option>'; }).join(''); };
     var tOpts = function (sel) { return '<option value=""></option>' + R.types.map(function (t) { return '<option value="' + t.id + '"' + (String(t.id) === String(sel) ? ' selected' : '') + '>' + esc((t.code ? t.code + ' ' : '') + t.name) + '</option>'; }).join(''); };
-    $('#cm-rows').innerHTML = S.rows.map(function (row, i) {
+    var cards = S.rows.map(function (row, i) {
       var T = TYPES[row.type], iss = issues(row), lf = row.type === 'LF', own = lf && row.bMode === 'own';
       var total = row.lines.reduce(function (s, l) { return s + num(l.amount); }, 0);
       var signed = acked(row, iss), hasWarn = iss.some(function (x) { return !x.bad; });
@@ -696,11 +696,22 @@
         '<label class="wide">Rider<select data-f="riderPick">' + riderOpts(row) + '</select></label>' +
         '<div class="wide bh-caption" style="align-self:end">Attachments: ' + (lf ? 'A (copied from the job), ' : '') + T.att.map(function (a) { a = fKey(row, a); return a === 'B' ? (own ? 'B (yours)' : 'B (built)') : /^F-/.test(a) ? (compFor(row.vendorId).global ? 'F (Global)' : 'F (' + a.slice(2) + ')') : a; }).join(', ') + '</div>') +
         (iss.length ? '<ul class="cd-issues">' + iss.map(function (x) { return '<li class="' + (x.bad ? 'bad' : 'warn') + '">' + esc(x.t) + '</li>'; }).join('') + '</ul>' : '') +
+        (row.inline && !row.done ? inlineFoot(row, iss) : '') +
         '</div></div>');
-    }).join('') + signoffPanel();
+    });
+    /* 10 Dec 2026: a Draft opened with Edit this Draft shows under its own row in Commitments in Procore (its slot), not at the top */
+    var main = [];
+    S.rows.forEach(function (row, i) { var slot = row.inline && document.querySelector('[data-editslot="' + row.editId + '"]'); if (row.inline) { if (slot) slot.innerHTML = cards[i]; } else main.push(cards[i]); });
+    document.querySelectorAll('[data-editslot]').forEach(function (sl) { if (!S.rows.some(function (r) { return r.inline && String(r.editId) === sl.dataset.editslot; })) sl.innerHTML = ''; });
+    $('#cm-rows').innerHTML = main.join('') + signoffPanel();
   }
   /* the attachments an edit rebuilds (9 Dec 2026): every hub-built one except a kept B; A and the rider are left alone */
   function attList(row) { return TYPES[row.type].att.map(function (a) { return fKey(row, a); }).filter(function (a) { return !(a === 'B' && row.bMode === 'keep'); }).map(function (a) { return a === 'B' ? 'B' : /^F-/.test(a) ? 'F' : a; }); }
+  function inlineFoot(row, iss) {
+    var bad = iss.some(function (x) { return x.bad; }), warn = warnKey(iss);
+    return '<div class="cd-inline-foot">' + (warn && !bad ? '<label class="cd-ack"><input type="checkbox" data-ack' + (acked(row, iss) ? ' checked' : '') + '> I reviewed the warnings above and they are right for this commitment. I am the validator of record (' + esc(whoName()) + ').</label>' : '') +
+      '<button class="bh-btn" data-act="update1"' + (bad || !acked(row, iss) ? ' disabled' : '') + '>Save changes to ' + esc(row.editNumber) + ' in Procore</button><button class="bh-btn-outline" data-act="del">Close without saving</button></div>';
+  }
   function vendorName(id) { var v = S.ref && S.ref.vendors.find(function (x) { return String(x.id) === String(id); }); return v ? v.name : 'no vendor'; }
   function compLine(row) {
     if (!row.vendorId) return '';
@@ -716,7 +727,7 @@
   }
   /* one sign-off for every warning in the batch; red items still block their own rows */
   function signoffPanel() {
-    var pend = S.rows.filter(function (r) { return !r.done && !r.noChange; }).map(function (r) { return { r: r, iss: issues(r) }; })
+    var pend = S.rows.filter(function (r) { return !r.done && !r.noChange && !r.inline; }).map(function (r) { return { r: r, iss: issues(r) }; })
       .filter(function (x) { return !x.iss.some(function (i) { return i.bad; }) && warnKey(x.iss); });
     if (!pend.length) return '';
     var all = pend.every(function (x) { return acked(x.r, x.iss); }), n = pend.reduce(function (s, x) { return s + x.iss.length; }, 0);
@@ -918,8 +929,9 @@
     return out;
   }
   function bindRows() {
-    var host = $('#cm-rows');
+    var host = $('#v-commitments');   // the cards in #cm-rows and the inline edit cards under Commitments in Procore
     host.addEventListener('change', function (e) {
+      if (!e.target.closest('.cd-row') && !e.target.hasAttribute('data-ack-all')) return;
       if (e.target.hasAttribute('data-ack-all')) {
         S.rows.forEach(function (r) { if (r.done) return; var iss = issues(r); if (!iss.some(function (x) { return x.bad; })) r.ackKey = e.target.checked ? warnKey(iss) : ''; });
         drawRows(); return;
@@ -935,7 +947,9 @@
     });
     host.addEventListener('click', function (e) {
       var b = e.target.closest('[data-act]'); if (!b) return;
-      var rEl = b.closest('.cd-row'), row = S.rows[+rEl.dataset.i];
+      var rEl = b.closest('.cd-row'); if (!rEl) return;
+      var row = S.rows[+rEl.dataset.i];
+      if (b.dataset.act === 'update1') { createReady(row); return; }
       if (b.dataset.act === 'recheck') { row.applyKey = ''; row.staleOk = false; previewEdits([row]); return; }
       if (b.dataset.act === 'toggle') row.open = !row.open;
       if (b.dataset.act === 'del') S.rows.splice(+rEl.dataset.i, 1);
@@ -1073,8 +1087,9 @@
 
   /* ---- create in Procore ---- */
   function log(t) { var l = $('#cm-log'); l.hidden = false; l.textContent += t + '\n'; }
-  async function createReady() {
-    var ready = S.rows.filter(function (r) { var iss = issues(r); return !r.done && !r.noChange && !iss.some(function (x) { return x.bad; }) && acked(r, iss); });
+  async function createReady(only) {
+    if (only && only.target) only = null;   // called as a click handler
+    var ready = S.rows.filter(function (r) { var iss = issues(r); return (only ? r === only : !r.inline) && !r.done && !r.noChange && !iss.some(function (x) { return x.bad; }) && acked(r, iss); });
     if (!ready.length) { msg('No rows are validated. Fix the items marked in red, and sign off the warnings, first.', true); return; }
     var withWarn = ready.filter(function (r) { return warnKey(issues(r)); }).map(function (r) { return r.number; });
     var nUpd = ready.filter(function (r) { return r.editId; }).length, nNew = ready.length - nUpd;
@@ -1293,12 +1308,13 @@
       var c = await pc('GET', '/rest/v1.0/' + ep + '/' + id + '?project_id=' + pid);
       if (c.status !== 'Draft') { msg(c.number + ' is ' + c.status + ' in Procore. Only Draft commitments can be changed from the hub.', true); return; }
       var items = await pcAll('/rest/v1.0/' + ep + '/' + id + '/line_items?project_id=' + pid);
-      var row = rowFromProcore(c, ep, items); row.baseUpdatedAt = c.updated_at || '';
+      var row = rowFromProcore(c, ep, items); row.baseUpdatedAt = c.updated_at || ''; row.inline = true;
       S.rows = S.rows.filter(function (r) { return String(r.editId || '') !== String(id) && String(r.createdId || '') !== String(id); });   // one card per Draft
       if (S.rows.length === 1 && !S.rows[0].vendorId && !S.rows[0].title && !S.rows[0].editId) S.rows = [];
       S.rows.unshift(row);
-      msg(c.number + ' loaded for editing. Change it, then click Create / update validated commitments. Attachments stay as they are unless you tick "Replace the attachments".');
-      if (S.show) S.show('commitments'); else drawRows();
+      msg('');
+      drawRows();
+      var sl = document.querySelector('[data-editslot="' + id + '"]'); if (sl && sl.scrollIntoView) sl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { msg('Could not load ' + id + ' from Procore: ' + e.message, true); }
   }
   /* Buyout tab -> "Delete Draft". Returns 'deleted', 'void' or '' (cancelled / refused). */
@@ -1553,7 +1569,7 @@
 
   /* shared with hub.js (Pay apps and Reminder email tabs) */
   window.BHDesk = { S: S, CF: CF, pc: pc, pcAll: pcAll, tokens: tokens, G: G, msg: msg, esc: esc, money: money, num: num, htmlToText: htmlToText, linesOf: linesOf,
-    cfVal: cfVal, lovLabel: lovLabel, pcTerms: pcTerms, loadRef: loadRef, account: function () { return acct; }, editDraft: editDraft, deleteDraft: deleteDraft, addRows: addRows, TYPES: TYPES };
+    cfVal: cfVal, lovLabel: lovLabel, pcTerms: pcTerms, loadRef: loadRef, account: function () { return acct; }, editDraft: editDraft, deleteDraft: deleteDraft, addRows: addRows, TYPES: TYPES, redraw: function () { if (S.ref) drawRows(); } };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
