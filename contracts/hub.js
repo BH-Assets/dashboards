@@ -1258,6 +1258,7 @@
   document.addEventListener('drop', function (e) { var v = e.target.closest && e.target.closest('#v-pay'); if (!v || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) return; e.preventDefault(); checkPdf(e.dataTransfer.files[0]); });
 
   window.BHHub = {
+    refreshBuy: function () { H.lines = {}; if (H.view === 'commitments' && D() && D().S.project) renderBuy().catch(function (e) { D().msg(e.message, true); }); },
     sovAsk: function (c, to, opts) { return sovAsk(c, to, opts); },
     job: function () { H.sov = null; H.rows = null; H.sel = null; H.job = null; H.lines = {}; H.open = {}; H.period = null; summary(); if (H.view !== 'prime') this.show(H.view); },
     summary: summary,

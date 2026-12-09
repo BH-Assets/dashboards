@@ -636,7 +636,8 @@
   }
   function drawRows() {
     var R = S.ref, taken = [];
-    S.rows.forEach(function (row) { row.number = row.editId || row.editMissing ? row.editNumber : nextNumber(row.type, taken); taken.push(row.number); });   // an edited Draft keeps its number (9 Dec 2026)
+    /* a created card keeps its number (9 Dec 2026: it was renumbered to the next free one once its own number was taken in Procore) */
+    S.rows.forEach(function (row) { row.number = row.done && row.number ? row.number : row.editId || row.editMissing ? row.editNumber : nextNumber(row.type, taken); taken.push(row.number); });   // an edited Draft keeps its number (9 Dec 2026)
     $('#c-rows').textContent = S.rows.length || '';
     var vOpts = function (sel) { return '<option value=""></option>' + R.vendors.map(function (v) { return '<option value="' + v.id + '"' + (String(v.id) === String(sel) ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join(''); };
     var uOpts = function (sel, vendorId) {
@@ -1090,6 +1091,7 @@
       }
     }
     S.ref = null; await loadRef(); drawRows();
+    if (window.BHHub && window.BHHub.refreshBuy) window.BHHub.refreshBuy();   // the Commitments in Procore list shows what was just created or changed
     $('#cm-create').disabled = false;
   }
   function lovId(cf, label) { var o = (S.lov[cf] || []).find(function (x) { return String(x.label).toLowerCase() === String(label).toLowerCase(); }); return o ? o.id : null; }
@@ -1262,7 +1264,7 @@
       if (c.status !== 'Draft') { msg(c.number + ' is ' + c.status + ' in Procore. Only Draft commitments can be changed from the hub.', true); return; }
       var items = await pcAll('/rest/v1.0/' + ep + '/' + id + '/line_items?project_id=' + pid);
       var row = rowFromProcore(c, ep, items); row.baseUpdatedAt = c.updated_at || '';
-      S.rows = S.rows.filter(function (r) { return !(r.editId && String(r.editId) === String(id) && !r.done); });
+      S.rows = S.rows.filter(function (r) { return String(r.editId || '') !== String(id) && String(r.createdId || '') !== String(id); });   // one card per Draft
       if (S.rows.length === 1 && !S.rows[0].vendorId && !S.rows[0].title && !S.rows[0].editId) S.rows = [];
       S.rows.unshift(row);
       msg(c.number + ' loaded for editing. Change it, then click Create / update validated commitments. Attachments stay as they are unless you tick "Replace the attachments".');
@@ -1377,6 +1379,7 @@
     var body = {}; body[key] = c;
     log(row.number + ': creating ' + TY.label + ' for ' + (vendor ? vendor.name : row.vendorId) + '…');
     var made = await pc('POST', '/rest/v1.0/' + ep + '?project_id=' + pid, body);
+    row.createdId = made.id;   // links the card to Procore, so Edit this Draft replaces it rather than adding a second card
     log(row.number + ': created as Draft (id ' + made.id + ').');
     // custom fields: v1 ignores them, v2 saves them but wants the contract date and every required field in the same call
     var v2 = Object.assign({ contract_date: new Date().toISOString().slice(0, 10) }, cfs);
