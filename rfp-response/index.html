@@ -158,7 +158,10 @@ mark.hl{background:#ffe58a;color:inherit}
 .oi{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:0 4px}.oi .grip{color:var(--mut);margin-right:6px;flex:none;cursor:grab;align-self:center}.oi .m{flex-basis:100%;padding-left:16px}
 .oi.L2{padding-left:26px;box-shadow:inset 3px 0 0 var(--line)}.oi.L2.sel{box-shadow:inset 4px 0 0 var(--red)}
 .oi.dragging{opacity:.4}.oi.dropb{box-shadow:inset 0 3px 0 var(--red)!important}.oi.dropa{box-shadow:inset 0 -3px 0 var(--red)!important}
-.ovt{border-collapse:collapse;width:100%;font-size:14px}.ovt th{background:var(--band);color:#fff;text-align:left;padding:8px 10px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.ovt{border-collapse:collapse;width:100%;font-size:14px}
+.feed{margin-bottom:16px}.feed h3{font-size:18px;text-transform:uppercase;margin:0}.fl{list-style:none;margin:10px 0 0;padding:0}.fl li{padding:7px 10px;border-bottom:1px solid var(--line);font-size:14px}.fl li.new{background:#fff6e0}.chip.newc{background:var(--red,#d42027);color:#fff;border-color:transparent;font-style:normal}.fpost{margin-top:10px}.fpost input{flex:1}.lnkb{background:none;border:0;text-decoration:underline;padding:6px 0;cursor:pointer}
+.rva h4{font-size:15px;text-transform:uppercase;margin:18px 0 8px}.rvp tr.on td{background:var(--soft);font-weight:600}.rvn{margin:0;padding-left:18px}.rvn li{margin:4px 0}.rvn li.k-drop b,.rvn li.k-place b{color:var(--redt)}
+.rvdoc{border:1px solid var(--line);background:#fff;padding:40px 56px;margin:10px auto 0;max-width:900px;box-shadow:0 2px 10px #0001}.rvs.L1{margin-top:22px;border-bottom:0}.rvs.L1 .h1{font-size:24px;color:var(--red,#d42027)}.rvact{margin-top:8px;opacity:.9}.rvact button{font-size:13px;padding:5px 10px}.rvs{padding:10px 0;border-bottom:1px dashed var(--line)}.rvs:last-child{border-bottom:0}.rvh{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rvh .h1{font-size:20px;font-weight:800;text-transform:uppercase}.rvh .h2{font-size:16px;font-weight:700}.rvh button{margin-left:auto;font-size:13px;padding:4px 10px}.rvb{margin-top:6px}.ovt th{background:var(--band);color:#fff;text-align:left;padding:8px 10px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .ovt td{border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}.ovt tr{cursor:pointer}.ovt tr:hover td{background:var(--soft)}.ovt tr.L1 td{font-weight:700;background:var(--soft)}.ovt tr.L2 td:nth-child(2){padding-left:24px}.ovt tr.drop td{opacity:.5;text-decoration:line-through}
 .rfpv{position:fixed;top:0;right:0;bottom:0;width:min(42vw,760px);z-index:50;border-left:2px solid var(--band);background:var(--panel);display:flex;flex-direction:column}
 .rfp-wide #app{margin-right:min(42vw,760px)}
@@ -238,7 +241,7 @@ const fill=(t,r)=>String(t||'').replace(/\{\{(\w+)\}\}/g,(m,k)=>r?.tokens?.[k]||
 function untoken(t,r){let s=String(t||'');const pairs=Object.entries(r?.tokens||{}).filter(([k,v])=>v&&v.length>2).sort((a,b)=>b[1].length-a[1].length);for(const[k,v]of pairs)s=s.split(v).join('{{'+k+'}}');return s}
 const textOf=s=>s.status==='approved'?(s.finalText??s.draftText??''):s.status==='ok'?(s.currentText??''):(s.draftText??s.currentText??'');
 
-function diff(a,b){const A=a.match(/\s+|[^\s]+/g)||[],B=b.match(/\s+|[^\s]+/g)||[],n=A.length,m=B.length;
+function diff(a,b){const TK=/\s+|\*\*|==|[^\s*=]+|[*=]/g,A=a.match(TK)||[],B=b.match(TK)||[],n=A.length,m=B.length;
  if(n*m>8e6)return a===b?[['=',a]]:[['-',a],['+',b]];
  const W=m+1,L=new Uint32Array((n+1)*W);
  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i*W+j]=A[i]===B[j]?L[(i+1)*W+j+1]+1:Math.max(L[(i+1)*W+j],L[i*W+j+1]);
@@ -292,7 +295,7 @@ function busy(){const a=document.activeElement;return a&&a.closest&&a.closest('#
 function render(force){if(!force&&busy()){renderOutline();renderRfp();return}
  const a=$('#app');if(!S.db&&S.view!=='help'){return}
  a.innerHTML=S.view==='lib'?vLib():S.view==='resp'?vResp():S.view==='help'?vHelp():vHome();after()}
-function after(){loadThumbs();renderRfp();document.querySelectorAll('.ebox textarea').forEach(grow);if(S.view==='resp')names([...S.secs.map(s=>s.assignee),...S.secs.map(s=>s.editedBy),...S.secs.map(s=>s.okBy),...S.secs.map(s=>s.exclude?.by),...S.secs.map(s=>s.editingBy),...S.secs.flatMap(s=>(s.edits||[]).map(e=>e.by)),...S.secs.flatMap(s=>Object.keys(s.notesBy||{}))]);if(S.view==='lib')names(S.lib.flatMap(l=>[l.updatedBy,l.reviewedBy]));if(S.view==='home')names(S.resps.map(r=>r.createdBy))}
+function after(){loadThumbs();renderRfp();document.querySelectorAll('.ebox textarea').forEach(grow);if(S.view==='resp')names([...S.secs.map(s=>s.assignee),...S.secs.map(s=>s.editedBy),...S.secs.map(s=>s.okBy),...S.secs.map(s=>s.approvedBy),...S.secs.map(s=>s.exclude?.by),...S.secs.map(s=>s.editingBy),...S.secs.flatMap(s=>(s.edits||[]).map(e=>e.by)),...S.secs.flatMap(s=>Object.keys(s.notesBy||{})),...(resp()?.comments||[]).map(c=>c.by)]);if(S.view==='lib')names(S.lib.flatMap(l=>[l.updatedBy,l.reviewedBy]));if(S.view==='home')names(S.resps.map(r=>r.createdBy))}
 
 function vHome(){const rs=[...S.resps].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
  return `<div class="lead"><div><h2>Responses</h2><div class="sub">One workspace per RFP / RFQ. Sections come from the library; writers edit, marketing approves, then export for InDesign.</div></div>
@@ -305,9 +308,24 @@ function vHome(){const rs=[...S.resps].sort((a,b)=>(b.createdAt||0)-(a.createdAt
  :`<div class="card">No responses yet. Start one with <b>New response</b>, then paste the RFP questions or pick sections from the library.</div>`}`}
 
 const TB=[['bold','<b>B</b>','Bold (Ctrl+B)'],['italic','<i>I</i>','Italic (Ctrl+I)'],['hl','<mark class="hl">Highlight</mark>','Highlight'],['ul','• List','Bulleted list'],['ol','1. List','Numbered list'],['h4','Subhead','Subhead'],['p','Normal','Normal paragraph'],['clear','Clear','Clear formatting']];
+function feed(r){const F=[];for(const c of r.comments||[])F.push({by:c.by,at:c.at||0,t:c.text,k:'all'});
+ for(const x of S.secs.filter(y=>!y.dropped)){const h=(x.num?x.num+' ':'')+(x.title||'Untitled');
+  for(const[k,v]of notesOf(x))F.push({by:k,at:x.notesAt?.[k]||0,t:v,k:'note',x,h});
+  if(x.mComment&&x.status==='returned')F.push({by:x.approvedBy||null,at:x.returnedAt||0,t:x.mComment,k:'mkt',x,h});
+  if(x.exclude)F.push({by:x.exclude.by,at:x.exclude.at||0,t:'Asked to leave this section out'+(x.exclude.reason?': '+x.exclude.reason:'.'),k:'drop',x,h})}
+ return F.sort((a,b)=>b.at-a.at)}
+const seenKey=r=>'rfp-seen-'+r.id+'-'+(S.me||'');
+function seenAt(r){try{return +localStorage.getItem(seenKey(r))||0}catch{return S._seen?.[r.id]||0}}
+function setSeen(r){const t=Date.now();try{localStorage.setItem(seenKey(r),String(t))}catch{}S._seen={...(S._seen||{}),[r.id]:t}}
+function vFeed(r){const F=feed(r),seen=seenAt(r),isNew=f=>f.at>seen&&f.by!==S.me,nNew=F.filter(isNew).length,all=S.feedAll;const list=all?F:F.slice(0,5);
+ const when=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+ return `<div class="card feed"><div class="row" style="justify-content:space-between"><h3>Notes from the team ${nNew?`<i class="chip newc">${nNew} new</i>`:''}</h3>${nNew?'<button data-act="feedSeen">Mark all as read</button>':''}</div>
+ ${F.length?`<ul class="fl">${list.map(f=>`<li class="${isNew(f)?'new':''}">${isNew(f)?'<i class="chip newc">New</i> ':''}<b>${esc(f.by?nm(f.by):'Marketing')}</b>${f.k==='mkt'?' (marketing, sent back)':''}${f.x?` on <a href="#e-${esc(f.x.id)}" data-act="feedJump" data-sid="${esc(f.x.id)}">${esc(f.h)}</a>`:' to everyone'}: ${esc(f.t)} <span class="sub">${esc(when(f.at))}</span></li>`).join('')}</ul>${F.length>5?`<button class="lnkb" data-act="feedAll">${all?'Show fewer':'Show all '+F.length+' notes'}</button>`:''}`:'<p class="sub">No notes yet. Notes written on a section show up here for everyone.</p>'}
+ <div class="row fpost"><input id="f-post" placeholder="Post a note to everyone on this response"><button data-act="feedPost">Post</button></div></div>`}
 function vEdit(r){const live=S.secs.filter(s=>!s.dropped);const done=live.filter(s=>['ok','approved','review'].includes(s.status)).length;
  return `<div class="lead"><div><div class="sub"><a href="#">Responses</a> /</div><h2>${esc(r.name)}</h2><div class="sub">${esc(r.tokens?.Client||'')}${r.due?' · due '+esc(r.due):''}</div></div>
  <div class="row"><span class="sub">${done} of ${live.length} sections checked</span><button data-act="mode" data-m="setup">Marketing setup</button></div></div>
+ ${vFeed(r)}
  <div class="ehead"><div>Current text</div><div>Your edits</div></div>
  ${live.map(s=>{const lb=S.lib.find(l=>l.id===s.libraryId);const cur=s.currentText??(lb?fill(lb.body,r):'');const dr=s.draftText??cur;const head=(s.num?s.num+' ':'')+(s.title||'');
   const ask=s.ask?`<details class="eask"><summary>RFP asks: ${esc(s.ask.split('\n')[0].slice(0,140))}${s.ask.length>140||s.ask.includes('\n')?'…':''}</summary><div>${esc(s.ask)}</div></details>`:'';
@@ -335,8 +353,43 @@ function vResp(){const r=resp();if(!r)return`<div class="card">${S.resps.length?
  const step=(n,t,sub,act,on)=>`<button class="step ${on?'on':''}" data-act="${act}"><b>${n}</b><span>${t}<small>${sub}</small></span></button>`;
  return `<div class="lead"><div><div class="sub"><a href="#">Responses</a> / Marketing setup</div><h2>${esc(r.name)}</h2><div class="sub">${esc(r.tokens?.Client||'')}${r.due?' · due '+esc(r.due):''}</div></div>
  <div class="row"><button class="primary" data-act="mode" data-m="edit">Back to editing view</button><button data-act="copyResp">Copy as new response</button></div></div>
- <nav class="steps" aria-label="Setup steps">${step(1,'Details','client, project, due date','details')}${step(2,'RFP and arrange',(docs.length?docs.length+' RFP file'+(docs.length>1?'s':'')+' · ':'no RFP yet · ')+live.length+' sections','overview',!s)}${step(3,'Review edits',wait?wait+' waiting'+(drops?', '+drops+' drop requests':''):(drops?drops+' drop requests':'nothing waiting'),'nextReview',s&&s.status==='review')}${step(4,'Export','InDesign, lists, backup','export')}</nav>
- <div class="ws"><aside class="outline" id="outline">${outline()}</aside><section>${s?vSec(s,r):vOverview(r)}</section></div>`}
+ <nav class="steps" aria-label="Setup steps">${step(1,'Details','client, project, due date','details')}${step(2,'Build RFP',(docs.length?docs.length+' RFP file'+(docs.length>1?'s':'')+' · ':'no RFP yet · ')+live.length+' sections','overview',!s&&!S.revAll)}${step(3,'Review all changes',wait?wait+' waiting'+(drops?', '+drops+' drop requests':''):(drops?drops+' drop requests':'whole document, who changed what'),'revAll',S.revAll&&!s)}${step(4,'Export','InDesign, lists, backup','export')}</nav>
+ ${S.revAll&&!s?vAll(r):`<div class="ws"><aside class="outline" id="outline">${outline()}</aside><section>${s&&S.revAll?'<div class="row" style="margin-bottom:10px"><button data-act="revAll">‹ Back to the review</button></div>':''}${s?vSec(s,r):vOverview(r)}</section></div>`}`}
+const txt=(s,r)=>{const lb=S.lib.find(l=>l.id===s.libraryId);const cur=s.currentText??(lb?fill(lb.body,r):'');return[cur,s.draftText??cur]};
+function vAll(r){const live=S.secs.filter(x=>!x.dropped),who=S.revWho||'',P={};
+ for(const x of live){for(const e of x.edits||[]){if(!e.by)continue;const p=P[e.by]=P[e.by]||{n:0,secs:new Set(),notes:0,last:0};p.n++;p.secs.add(x.id);p.last=Math.max(p.last,e.at||0)}
+  for(const[k]of notesOf(x)){if(!k)continue;const p=P[k]=P[k]||{n:0,secs:new Set(),notes:0,last:0};p.notes++;p.secs.add(x.id)}}
+ const people=Object.entries(P).sort((a,b)=>b[1].n-a[1].n);
+ const changed=x=>{const[c,d]=txt(x,r);return (x.edits||[]).length>0||c!==d};
+ const notes=[];for(const x of live){const h=esc((x.num?x.num+' ':'')+(x.title||'Untitled'));
+  for(const[k,v]of notesOf(x))notes.push({x,h,by:k,t:v,k:'note'});
+  if(x.exclude)notes.push({x,h,by:x.exclude.by,t:'Asked to leave this section out'+(x.exclude.reason?': '+x.exclude.reason:'.'),k:'drop'});
+  if(x.placement==='other'){const pt=S.lib.find(l=>l.id===x.placeTarget);notes.push({x,h,by:x.editedBy,t:'New information belongs in the library section "'+(pt?.title||'another section')+'".',k:'place'})}
+  if(x.placement==='new')notes.push({x,h,by:x.editedBy,t:'Suggests a new library section: "'+(x.placeTitle||'untitled')+'" ('+(x.placeCat||'Other')+').',k:'place'})}
+ for(const c of r.comments||[])notes.unshift({x:null,h:'To everyone',by:c.by,t:c.text,k:'note'});
+ const shown=notes.filter(n=>!who||n.by===who);
+ const when=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+ const nChanged=live.filter(changed).length,wait=live.filter(x=>x.status==='review').length;
+ const secs=live.filter(x=>who?((x.edits||[]).some(e=>e.by===who)||notesOf(x).some(([k])=>k===who)||x.exclude?.by===who):(!S.revChanged||changed(x)||x.exclude||notesOf(x).length));
+ const body=x=>{const[c,d]=txt(x,r);
+  if(who){const mine=(x.edits||[]).filter(e=>e.by===who);return mine.map(e=>`<p class="sub">${esc(nm(e.by))} · ${esc(when(e.at))}</p>`+(e.note&&e.base===e.text?'<p><i>'+esc(e.note)+'</i></p>':mdDiff(e.base||'',e.text||'','both'))).join('')||'<p class="sub">Only a note on this section.</p>'}
+  return x.level===1&&!c.trim()&&!d.trim()?'':(c!==d&&!S.revClean?mdDiff(c,d,'both'):(d.trim()?md(d):'<p class="sub">No text yet.</p>'))};
+ return `<div class="card rva"><h3 style="font-size:20px;text-transform:uppercase">Review all changes</h3>
+ <p class="sub">The whole response together, in print order, with every change marked: <ins>added text</ins> and <del>removed text</del>. ${nChanged} of ${live.length} sections changed${wait?' · '+wait+' waiting for review':''}. Approve under each section, or untick "Show changes" to read it clean as it will print.</p>
+ <div class="row"><button data-act="export">Export for InDesign</button></div>
+ <h4>Who made changes</h4>${people.length?`<table class="ovt rvp"><thead><tr><th>Person</th><th>Notes</th><th>Last change</th><th></th></tr></thead><tbody>
+ ${people.map(([k,p])=>`<tr class="${who===k?'on':''}" data-act="revWho" data-who="${esc(k)}" tabindex="0"><td><b>${esc(nm(k))}</b> has made ${p.n} change${p.n===1?'':'s'} in ${p.secs.size} section${p.secs.size===1?'':'s'}</td><td>${p.notes}</td><td>${esc(when(p.last))}</td><td>${who===k?'Showing only theirs':'Show only theirs'}</td></tr>`).join('')}</tbody></table>`:'<p class="sub">No changes submitted yet.</p>'}
+ ${who?`<div class="gap">Showing only <b>${esc(nm(who))}</b>'s changes and notes. <button data-act="revWho" data-who="">Show everyone</button></div>`:''}
+ <h4>Notes to marketing (${shown.length})</h4>${shown.length?`<ul class="rvn">${shown.map(n=>`<li class="k-${n.k}">${n.x?`<a href="#rv-${esc(n.x.id)}" data-act="rvJump" data-sid="${esc(n.x.id)}">${n.h}</a>`:'<b>'+n.h+'</b>'} — <b>${esc(nm(n.by)||'Someone')}:</b> ${esc(n.t)}</li>`).join('')}</ul>`:'<p class="sub">No notes.</p>'}
+ <div class="row" style="justify-content:space-between;margin-top:14px"><h4 style="margin:0">The document</h4><div class="row">${who?'':`<label class="mini"><input type="checkbox" data-act="revClean" ${S.revClean?'':'checked'}> Show changes and notes</label><label class="mini"><input type="checkbox" data-act="revChanged" ${S.revChanged?'checked':''}> Only sections with changes or notes</label>`}</div></div>
+ <div class="rvdoc">${secs.map(x=>{const ed=editors(x),h=(x.num?x.num+' ':'')+(x.title||'Untitled');
+  return `<div class="rvs L${x.level||2}" id="rv-${esc(x.id)}"><div class="rvh"><span class="${x.level===1?'h1':'h2'}">${esc(h)}</span>${S.revClean||(x.level===1&&!txt(x,r)[1].trim())?'':`<i class="chip st-${esc(x.status||'todo')}">${ST[x.status]||ST.todo}</i>`}${ed.length&&!S.revClean?`<span class="sub">Changed by ${ed.map(i=>esc(nm(i))).join(', ')}</span>`:''}</div>
+  ${x.exclude&&!S.revClean?`<div class="gap"><b>${esc(nm(x.exclude.by)||'Someone')} asked to leave this out</b>${x.exclude.reason?': '+esc(x.exclude.reason):''}</div>`:''}
+  <div class="fmtv rvb">${body(x)}</div>${who?'':imgView(x)+docView(x)}
+  ${S.revClean?'':notesOf(x).filter(([k])=>!who||k===who).map(([k,v])=>`<div class="ask"><b>Note from ${esc(nm(k))}:</b> ${esc(v)}</div>`).join('')}
+  ${S.revClean||(x.level===1&&!txt(x,r)[1].trim())?'':`<div class="row rvact">${x.exclude?`<button data-act="drop" data-sid="${esc(x.id)}">Leave it out</button><button data-act="keep" data-sid="${esc(x.id)}">Keep it in</button>`:''}
+   ${x.status!=='approved'&&changed(x)?`<button class="primary" data-act="approve" data-c="updated" data-sid="${esc(x.id)}">Approve changes</button>${x.libraryId?`<button data-act="approve" data-c="lib" data-sid="${esc(x.id)}">Approve + update library</button>`:''}<button data-act="sendback" data-sid="${esc(x.id)}">Send back to writer</button>`:''}
+   ${x.status==='approved'?`<span class="sub">Approved by ${esc(nm(x.approvedBy)||'marketing')}</span>`:''}<button data-act="toBuild" data-sid="${esc(x.id)}">Edit in Build RFP</button></div>`}</div>`}).join('')||'<p class="sub">Nothing to show.</p>'}</div></div>`}
 function vOverview(r){const src=x=>x.copiedNote?esc(x.copiedNote):x.libraryId?'Library: '+esc(S.lib.find(l=>l.id===x.libraryId)?.title||x.libraryId):'New content';
  return `<div class="card ov"><h3 style="font-size:20px;text-transform:uppercase">What's in this response</h3><p class="sub">Each row is one section, in print order. <b>Drag sections in the list on the left</b> to rearrange; a numbered section brings its sub-sections with it. Click a row to set it up.</p>
  <div class="scroll"><table class="ovt"><thead><tr><th>#</th><th>Section</th><th>Answers</th><th>Text comes from</th><th>Status</th><th>Edited by</th></tr></thead><tbody>
@@ -532,7 +585,7 @@ let saveT=null,pend=null,lease=null;
 function queue(field,val){const s=cs();if(!s)return;pend={id:s.id,data:{[field]:val}};$('#saveState')&&($('#saveState').textContent='Saving…');clearTimeout(saveT);saveT=setTimeout(flush,1100)}
 function hist(s,d,out){if('draftText' in d){const prev=s?.draftText??s?.currentText??'';const ed=[...(s?.edits||[])];const last=ed[ed.length-1];
   if(last&&last.by===S.me&&Date.now()-last.at<30*60e3)ed[ed.length-1]={...last,text:d.draftText,at:Date.now()};else if(d.draftText!==prev)ed.push({by:S.me,at:Date.now(),base:prev,text:d.draftText});out.edits=ed.slice(-20)}
- if('notes' in d){out.notesBy={[S.me||'anon']:d.notes};delete out.notes}return out}
+ if('notes' in d){out.notesBy={[S.me||'anon']:d.notes};out.notesAt={[S.me||'anon']:Date.now()};delete out.notes}return out}
 const editors=s=>[...new Set((s.edits||[]).map(e=>e.by).filter(Boolean))];
 const notesOf=s=>{const n=Object.entries(s.notesBy||{}).filter(([k,v])=>v&&v.trim());if(s.notes&&!n.length)n.push([s.editedBy||'',s.notes]);return n};
 const lockedBy=s=>s.editingBy&&s.editingBy!==S.me&&Date.now()-(s.editingAt||0)<95000?s.editingBy:null;
@@ -542,7 +595,7 @@ async function flush(){clearTimeout(saveT);if(!pend)return;const p=pend;pend=nul
 async function grab(){const s=cs();if(!s||!S.me)return;try{const r=await S.db.doc(sp(s.id)).acquire({holder:S.me,ttlMs:75000,data:{editingBy:S.me,editingAt:Date.now()}});if(r&&r.acquired===false){const t=$('#f-draft');if(t)t.readOnly=true;toast('Someone else is editing this section right now.');return}clearInterval(lease);lease=setInterval(()=>{if(document.activeElement?.id==='f-draft')grab();else clearInterval(lease)},45000)}catch{}}
 
 /* ---------- events ---------- */
-document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,r=resp(),s=cs();
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,r=resp(),s=(b.dataset.sid&&S.secs.find(x=>x.id===b.dataset.sid))||cs();
  if(a==='iopen'){try{const u=await (b.dataset.src==='docs'?S.docs:S.files).open(b.dataset.id);if(u&&/^https:\/\//.test(u))window.open(u,'_blank','noopener')}catch(e){toast('Could not open the image: '+(e.message||e))}return}
  if(a==='ipick'){S._pick={k:b.dataset.k,oid:b.dataset.oid,q:''};modal(`<h2>Pick from uploaded images</h2><input id="m-iq" placeholder="Search by caption, file or project"><div id="m-igrid" class="pgrid"><div class="sub">Loading…</div></div>`);pickGrid();return}
  if(a==='ipickgo'){const P=S._pick;const o=imgTarget(P.k,P.oid);if(!o)return;const m=S._bank.find(x=>x.itemId===b.dataset.id);if(!m)return;const im=[...(o.images||[])];if(im.some(x=>x.itemId===m.itemId)){toast('That image is already here.');return}
@@ -554,13 +607,23 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(a==='iuselib'){const lb=S.lib.find(l=>l.id===o.libraryId);const add=(lb?.images||[]).filter(m=>!im.some(x=>x.itemId===m.itemId));await saveImgs(kind,o,[...im,...add],'Added '+add.length+' image'+(add.length>1?'s':'')+' from the library');render(true);return}
   const i=+b.dataset.i;const m=im[i];if(!m)return;
   if(a==='idel'){im.splice(i,1);await saveImgs(kind,o,im,'Removed image '+m.name)}else{[im[i-1],im[i]]=[im[i],im[i-1]];await saveImgs(kind,o,im,'Moved image '+m.name+' earlier')}render(true);return}
- if(a==='overview'){await flush();const was=!S.sid&&S.showRfp;S.sid=null;S.showRfp=!was;render(true);return}
+ if(a==='overview'){await flush();const was=!S.sid&&!S.revAll&&S.showRfp;S.sid=null;S.revAll=false;S.showRfp=!was;render(true);return}
+ if(a==='revAll'){await flush();S.sid=null;S.revAll=true;S.showRfp=false;render(true);return}
+ if(a==='revWho'){S.revWho=b.dataset.who||'';render(true);return}
+ if(a==='revChanged'){S.revChanged=b.checked;render(true);return}
+ if(a==='rvJump'){ev.preventDefault();const go=()=>document.getElementById('rv-'+b.dataset.sid)?.scrollIntoView({behavior:'smooth',block:'start'});if(S.revClean||S.revChanged){S.revClean=false;S.revChanged=false;render(true);setTimeout(go,50)}else go();return}
+ if(a==='feedSeen'){setSeen(r);render(true);return}
+ if(a==='feedAll'){S.feedAll=!S.feedAll;render(true);return}
+ if(a==='feedJump'){ev.preventDefault();document.getElementById('e-'+b.dataset.sid)?.scrollIntoView({behavior:'smooth',block:'start'});return}
+ if(a==='feedPost'){const t=($('#f-post')?.value||'').trim();if(!t)return;await up('responses/'+r.id,{comments:[...(r.comments||[]),{by:S.me,at:Date.now(),text:t}].slice(-100)});$('#f-post').value='';toast('Posted for everyone on this response.');return}
+ if(a==='revClean'){S.revClean=!b.checked;render(true);return}
+ if(a==='toBuild'){await flush();S.revAll=false;S.sid=b.dataset.sid;S.tab='write';render(true);return}
  if(a==='rfpView'){S.showRfp=!S.showRfp;document.body.classList.toggle('rfp-wide',S.showRfp);render(true);return}
  if(a==='rfpClose'){S.showRfp=false;document.body.classList.remove('rfp-wide');render(true);return}
  if(a==='nextReview'){await flush();const n=S.secs.find(x=>x.status==='review'&&!x.dropped)||S.secs.find(x=>x.exclude&&!x.dropped);if(!n){toast('Nothing is waiting for review.');return}S.sid=n.id;S.tab='review';render(true);return}
  if(a==='rfpDel'){const r=resp();await up('responses/'+r.id,{rfpDocs:(r.rfpDocs||[]).filter(d=>d.itemId!==b.dataset.id)});S.rfpSel=null;render(true);return}
  if(a==='mode'){await flush();S.mode=b.dataset.m;if(S.mode==='setup'&&(resp()?.rfpDocs||[]).length)S.showRfp=true;render(true);scrollTo(0,0);return}
- if(a==='sel'){await flush();S.sid=b.dataset.id;S.tab='write';render(true);return}
+ if(a==='sel'){if(b.tagName==='A')ev.preventDefault();await flush();S.sid=b.dataset.id;S.tab=b.dataset.tab||'write';render(true);return}
  if(a==='tab'){await flush();S.tab=b.dataset.t;render(true);return}
  if(a==='pgview'||a==='pgnext'||a==='pgprev'){if(a==='pgview')S._pg={lid:b.dataset.lid,i:0};const P=S._pg;const l=S.lib.find(x=>x.id===P.lid);const pg=(l&&l.pages)||[];if(!pg.length)return;
   if(a==='pgnext')P.i=Math.min(pg.length-1,P.i+1);if(a==='pgprev')P.i=Math.max(0,P.i-1);const c=pg[P.i];
@@ -611,8 +674,8 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='drop'){await up(sp(s.id),{dropped:true});return}
  if(a==='keep'){await up(sp(s.id),{exclude:{__delete__:true},dropped:false});return}
  if(a==='undrop'){await up(sp(s.id),{dropped:false,exclude:{__delete__:true}});return}
- if(a==='sendback'){await up(sp(s.id),{status:'returned',mComment:$('#f-mc').value});toast('Sent back to the writer.');return}
- if(a==='approve'){const c=b.dataset.c,cur=s.currentText??'',dr=s.draftText??cur,fin=c==='current'?cur:dr,mc=$('#f-mc')?.value||'';
+ if(a==='sendback'){await up(sp(s.id),{status:'returned',returnedAt:Date.now(),approvedBy:S.me,mComment:$('#f-mc')?.value??s.mComment??''});toast('Sent back to the writer.');return}
+ if(a==='approve'){const c=b.dataset.c,cur=s.currentText??(txt(s,r)[0]),dr=s.draftText??cur,fin=c==='current'?cur:dr,mc=$('#f-mc')?.value||'';
   await up(sp(s.id),{status:'approved',finalText:fin,finalChoice:c==='current'?'current':'updated',approvedBy:S.me,approvedAt:Date.now(),mComment:mc});
   const body=untoken(fin,r);
   if(c==='lib'){const l=S.lib.find(x=>x.id===s.libraryId);if(l){await up('library/'+l.id,{images:s.images||[],docs:s.docs||[],body,updatedAt:Date.now(),updatedBy:S.me,reviewedAt:Date.now(),reviewedBy:S.me,history:[{body:l.body,at:l.updatedAt||0,by:l.updatedBy||null},...(l.history||[])].slice(0,5)});toast('Approved and library updated.')}}
