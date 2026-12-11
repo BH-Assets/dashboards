@@ -17,7 +17,7 @@
   var SKIP = /^(00|01|50|90)-/, SELF = { L: 1, T: 1, P: 1 };
   var TYPE_OPTS = [['', 'Pick…'], ['LF', 'Long Form'], ['SF', 'Short Form'], ['PSA', 'PSA'], ['POON', 'PO on site'], ['POOFF', 'PO off site']];
   var TYPE_LABEL = { LF: 'Long Form', SF: 'Short Form', PSA: 'PSA', POON: 'PO on site', POOFF: 'PO off site' };
-  var STATUS = [['planned', 'Planned'], ['ready', 'Ready'], ['notbuying', 'No commitment needed…'], ['created', 'Created']];
+  var STATUS = [['planned', 'Planned'], ['ready', 'Ready'], ['notbuying', 'No commitment needed'], ['created', 'Created']];
   /* why a code needs no commitment (Tiffany, 9-10 Dec 2026: everything is bought out somehow, not always on a commitment). The row stays, so the code is accounted for and is not re-added */
   var REASONS = [['', 'Pick a reason…'], ['direct', 'Bought direct, invoiced to cost (e.g. HD Supply)'], ['included', 'Included in another commitment'], ['self', 'Self-performing'], ['owner', 'By owner / others'], ['removed', 'Scope removed'], ['other', 'Other']];
   var reasonText = function (r) { var n = r.notBuying || {}, o = REASONS.find(function (x) { return x[0] === n.reason; }); return (o && n.reason ? o[1] : 'No reason given') + (n.reason === 'included' && n.inRef ? ' (Ref ' + n.inRef + ')' : '') + (n.note ? ': ' + n.note : ''); };
@@ -25,6 +25,7 @@
   var linesSum = function (r) { return r2(r.lines.reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0)); };
   var hasAmt = function (r) { return r.amount !== '' && r.amount != null && !isNaN(Number(r.amount)); };
   /* the budget left on a code + type (budget - committed, as of the budget file) */
+  var TYPES_CT = function () { return ((D().S.ref || {}).types || []).filter(function (t) { return t.code && !/do not use/i.test(t.name || ''); }).map(function (t) { return String(t.code).toUpperCase(); }); };
   function budgetLeft(code, ctype) {
     var c = X.budget && X.budget.codes && X.budget.codes.find(function (x) { return x.code === code; }); if (!c) return null;
     var l = c.lines.find(function (x) { return x.ctype === ctype; }) || (!ctype ? c.lines[0] : null); return l ? r2(l.budget - l.committed) : null;
@@ -51,7 +52,13 @@
       f = hit ? await get(String(hit.job_no) + '.json') : (f && String(f.job_no) === String(P.project_number) ? f : null);
     }
     if (!f || !f.current || !f.current.rows) return { none: true };
-    var out = [], cur = f.current, typed = !!cur.types;
+    var out = [], cur = f.current, typed = !!cur.types, typeFix = [];
+    /* 10 Dec 2026: dumpsters, toilets, handwash and jobsite trailers are bought on POs as O; estimating sometimes types them S */
+    if (typed) Object.keys(cur.types).forEach(function (k) {
+      var m = k.match(/^(\S+)\s+-\s+(.*)$/), code = m ? m[1] : k, name = m ? m[2] : '';
+      if (!/dumpster|roll[- ]?off|toilet|porta|handwash|hand wash|trailer/i.test(name)) return;
+      Object.keys(cur.types[k]).forEach(function (t) { var b = Number(cur.types[k][t][0]) || 0; if (t !== 'O' && b > 0) typeFix.push({ code: code, name: name, ctype: t, budget: r2(b) }); });
+    });
     Object.keys(cur.rows).forEach(function (k) {
       var m = k.match(/^(\S+)\s+-\s+(.*)$/), code = m ? m[1] : k.split(' ')[0], name = m ? m[2] : '';
       if (SKIP.test(code) || code === 'None') return;
@@ -63,7 +70,7 @@
       out.push({ code: code, name: name, lines: lines, budget: r2(bud), committed: r2(com), bought: com > 0 && com >= bud * 0.95 });
     });
     out.sort(function (a, b) { return a.code.localeCompare(b.code, undefined, { numeric: true }); });
-    return { asOf: f.generated_at || '', typed: typed, codes: out, label: cur.label || '' };
+    return { asOf: f.generated_at || '', typed: typed, codes: out, label: cur.label || '', typeFix: typeFix };
   }
   function suggestType(lines) {
     var t = lines.map(function (l) { return l.ctype; });
@@ -89,7 +96,7 @@
         var c = A.cm[k];
         if (!(String(c.procore_project_id || '') === String(P.id) || (P.project_number && String(c.project_number || '') === String(P.project_number)))) return;
         if (/void|terminat/i.test(c.status || '')) return;
-        X.pcJob.push({ id: c.commitment_id, number: c.number, status: c.status || '', title: c.title || '', codes: c.codes || [], placeholder: /unused|available/i.test(c.title || '') });
+        X.pcJob.push({ id: c.commitment_id, number: c.number, status: c.status || '', title: c.title || '', codes: c.codes || [], po: /purchase/i.test(c.commitment_type || '') || /^\d{4}-\d{2}3\d\d$/.test(String(c.number || '')), placeholder: /unused|available/i.test(c.title || '') });
         if (/unused|available/i.test(c.title || '')) return;
         (c.codes || []).forEach(function (x) { var key = String(x.code || '').trim() + '|' + String(x.type || '').trim().toUpperCase(); (map[key] = map[key] || []).push({ id: c.commitment_id, number: c.number, status: c.status || '' }); });
       });
@@ -113,7 +120,7 @@
       else {
         var off = c.codes.filter(function (x) { return !inList[String(x.code).trim() + '|' + String(x.type || '').trim().toUpperCase()]; });
         if (!off.length) return;
-        why = off.map(function (x) { return x.code + '.' + x.type + (SKIP.test(x.code) ? ' (left out of this list)' : ' (not in the budget)'); }).join(', ');
+        why = off.map(function (x) { var t = String(x.type || '').toUpperCase(), wrong = (/dumpster|roll[- ]?off|toilet|porta|handwash|hand wash|trailer/i.test((x.name || '') + ' ' + c.title) && t !== 'O') || (c.po && 'OMX'.indexOf(t) < 0); return x.code + '.' + x.type + (SKIP.test(x.code) ? ' (left out of this list)' : ' (not in the budget)') + (wrong ? ' - wrong cost type, should be ' + x.code + '.O' : ''); }).join(', ');
       }
       out.push({ number: lv.number, status: lv.status, title: c.title, why: why });
     });
@@ -180,6 +187,9 @@
     if (!r.type) o.push('type');
     if (!r.lines.length || r.lines.some(function (l) { return !(Number(l.amount) > 0); })) o.push('amounts');
     if (hasAmt(r) && Math.abs(linesSum(r) - Number(r.amount)) > 0.005) o.push('code lines to add up to the commitment amount');
+    /* only Long Forms and Short Forms take S; PSAs are O; POs are O, M or X (Tiffany, 10 Dec 2026) */
+    var bt = r.lines.filter(function (l) { var t = String(l.ctype || '').toUpperCase(); return (r.type && t === 'S' && !/^(LF|SF)$/.test(r.type)) || (r.type === 'PSA' && t && t !== 'O') || (/^PO/.test(r.type) && t && 'OMX'.indexOf(t) < 0); });
+    if (bt.length) o.push('the cost type fixed on ' + bt.map(function (l) { return l.code + '.' + l.ctype; }).join(', ') + ' (' + (r.type === 'PSA' ? 'a PSA is O' : /^PO/.test(r.type) ? 'a PO is O, M or X' : 'S is only for Long and Short Forms') + '; change the budget\'s type too)');
     return o;
   }
   function draw() {
@@ -212,7 +222,7 @@
     var over = overPlanned(), R = D().S.ref || {}, shown = rows.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return live(x.r); });
     var lineHtml = function (r, l, j, made) {
       var k = l.code + '|' + l.ctype, ov = over[k], left = budgetLeft(l.code, l.ctype);
-      return '<div class="su-line" data-j="' + j + '"><span class="su-code">' + esc(l.code + (l.ctype ? '.' + l.ctype : '')) + '</span> <span class="su-nm">' + esc(l.name || '') + '</span>' +
+      return '<div class="su-line" data-j="' + j + '"><span class="su-code">' + esc(l.code) + '.</span>' + (made ? '<span class="su-code">' + esc(l.ctype || '') + '</span>' : '<select class="su-ct" data-l="ctype" aria-label="Cost type for ' + esc(l.code) + '" title="Cost type. Only Long and Short Forms take S; PSAs are O; POs are O, M or X.">' + TYPES_CT().map(function (t) { return '<option' + (t === l.ctype ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + (TYPES_CT().indexOf(l.ctype) < 0 ? '<option selected>' + esc(l.ctype || '') + '</option>' : '') + '</select>') + ' <span class="su-nm">' + esc(l.name || '') + '</span>' +
         '<input class="su-amt" data-l="amount" value="' + esc(l.amount) + '"' + (made ? ' disabled' : '') + ' aria-label="Amount for ' + esc(l.code) + '">' +
         (left != null ? '<span class="su-bud" title="Budget left on this code and type (budget less what is already committed)">of ' + money(left) + '</span>' : '<span class="su-flag warn" title="This code and type have no budget in the budget file">not in budget</span>') +
         (made ? '' : '<button class="su-x" data-su="' + (r.lines.length < 2 ? 'dropline' : 'split') + '" title="' + (r.lines.length < 2 ? 'Remove this code' : 'Move this code to its own row') + '" aria-label="' + (r.lines.length < 2 ? 'Remove ' : 'Move ') + esc(l.code) + '">' + (r.lines.length < 2 ? '×' : '↗') + '</button>' + (r.lines.length > 1 ? '<button class="su-x" data-su="dropline" title="Remove this code from the row" aria-label="Remove ' + esc(l.code) + '">×</button>' : '')) +
@@ -249,8 +259,8 @@
             '<select class="su-in" data-f="status">' + STATUS.slice(0, 3).map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === r.status ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
             (X.nb === r.ref ? '<div class="su-nb"><select class="su-in" id="su-nb-reason">' + REASONS.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' +
               '<select class="su-in" id="su-nb-in" hidden><option value="">Which row?</option>' + rows.filter(function (o) { return o !== r && o.status !== 'notbuying'; }).map(function (o) { return '<option value="' + esc(o.ref) + '">Ref ' + esc(o.ref) + ' ' + esc(o.title) + '</option>'; }).join('') + '</select>' +
-              '<input class="su-in" id="su-nb-note" placeholder="Note (required for Other)"><button class="bh-btn-outline small" data-su="nbok">Set No commitment needed</button><button class="bh-btn-outline small" data-su="nbcancel">Cancel</button></div>' : '') +
-            (r.status === 'ready' && iss.length ? '<div class="small bad">Needs ' + iss.join(', ') + '</div>' : r.status === 'planned' && hasAmt(r) && iss.indexOf('code lines to add up to the commitment amount') >= 0 ? '<div class="small bad">Lines don\'t match the amount</div>' : '') + (r.sent ? '<div class="small">On New commitments</div>' : '')) + '</td></tr>';
+              '<input class="su-in" id="su-nb-note" placeholder="Note" title="A note is required when the reason is Other"><div class="su-nb-acts"><button class="su-link" data-su="nbok">OK</button><button class="su-link" data-su="nbcancel">Cancel</button></div></div>' : '') +
+            (iss.some(function (x) { return /cost type/.test(x); }) && r.status !== 'ready' ? '<div class="small bad">Needs ' + iss.filter(function (x) { return /cost type/.test(x); }).join(', ') + '</div>' : '') + (r.status === 'ready' && iss.length ? '<div class="small bad">Needs ' + iss.join(', ') + '</div>' : r.status === 'planned' && hasAmt(r) && iss.indexOf('code lines to add up to the commitment amount') >= 0 ? '<div class="small bad">Lines don\'t match the amount</div>' : '') + (r.sent ? '<div class="small">On New commitments</div>' : '')) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       (nb.length ? '<details class="su-bought"' + (X.nbOpen ? ' open' : '') + '><summary>No commitments (' + nb.length + ')</summary><ul>' + rows.map(function (r, i) { return r.status !== 'notbuying' ? '' : '<li data-r="' + i + '">Ref ' + esc(r.ref) + ' ' + esc(r.title) + ' · ' + esc(r.lines.map(function (l) { return l.code + (l.ctype ? '.' + l.ctype : ''); }).join(', ')) + ' · ' + money(linesSum(r)) + ' · <i>' + esc(reasonText(r)) + '</i> <button class="su-link" data-su="unnb">Back to Planned</button></li>'; }).join('') + '</ul></details>' : '') +
       (bought.length + made.length ? '<details class="su-bought"><summary>Already in Procore (' + (bought.length + made.length) + ')</summary><ul>' +
@@ -258,6 +268,8 @@
         bought.map(function (c) { var pcs = c.lines.reduce(function (a, l) { return a.concat(l.pc || []); }, []).map(liveNum).filter(function (v, i, a) { return a.findIndex(function (w) { return w.number === v.number; }) === i; });
           return '<li>' + esc(c.code + ' ' + c.name) + ' · ' + (pcs.length ? 'on ' + pcs.map(function (x) { return '<b>' + esc(x.number) + '</b> ' + esc(x.status); }).join(', ') : 'committed ' + money(c.committed) + ' of ' + money(c.budget)) + '</li>'; }).join('') +
         '</ul>' + (X.pcAsOf ? '<p class="bh-caption">Drafts and other commitments from the commitments pull, ' + esc(new Date(X.pcAsOf).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>' : X.pcErr ? '<p class="bh-caption">Drafts could not be checked (' + esc(X.pcErr) + '); only committed amounts from the budget are used.</p>' : '') + '</details>' : '');
+    var tf = (B.typeFix || []);
+    if (X.open && tf.length) body += '<details class="su-bought su-unmatched" open><summary>Budget cost types to fix (' + tf.length + ')</summary><ul>' + tf.map(function (x) { return '<li><b>' + esc(x.code + '.' + x.ctype) + '</b> ' + esc(x.name) + ' · ' + money(x.budget) + ' · should be <b>' + esc(x.code) + '.O</b></li>'; }).join('') + '</ul><p class="bh-caption">Dumpsters, portable toilets, handwash stations and jobsite trailers are bought on POs (3xx) as O. Ask estimating to move these in the budget.</p></details>';
     var um = X.open ? unmatched() : [];
     if (um.length) body += '<details class="su-bought su-unmatched"><summary>In Procore, not matched to the budget (' + um.length + ')</summary><ul>' + um.map(function (u) { return '<li><b>' + esc(u.number) + '</b> ' + esc(u.status) + ' · ' + esc(u.title) + ' · <i>' + esc(u.why) + '</i></li>'; }).join('') + '</ul><p class="bh-caption">Check these by hand: the commitment may be on a different code from the budget line it buys out' + (um.some(function (u) { return u.late; }) ? ', and new commitments only get their cost codes here after the next commitments pull' : '') + '.</p></details>';
     host.innerHTML = '<div class="su-box">' + head + sum + body + '</div>';
@@ -381,7 +393,8 @@
     if (t.dataset.f === 'status' && t.value === 'notbuying') { X.nb = r.ref; t.value = r.status; draw(); return; }
     if (t.dataset.f === 'amount') { var av = String(t.value).replace(/[$,\s]/g, ''); r.amount = av === '' ? '' : r2(av); delete r.sent; changed(); return; }
     if (t.dataset.f) { r[t.dataset.f] = t.value; if (t.dataset.f !== 'status') delete r.sent; }
-    if (t.dataset.l) { var j = +t.closest('.su-line').dataset.j; r.lines[j].amount = r2(String(t.value).replace(/[$,]/g, '')); delete r.sent; }
+    if (t.dataset.l === 'ctype') { var jc = +t.closest('.su-line').dataset.j; r.lines[jc].ctype = t.value; r.lines[jc].budget = budgetLeft(r.lines[jc].code, t.value); delete r.sent; }
+    else if (t.dataset.l) { var j = +t.closest('.su-line').dataset.j; r.lines[j].amount = r2(String(t.value).replace(/[$,]/g, '')); delete r.sent; }
     changed();
   });
   document.addEventListener('click', function (e) {

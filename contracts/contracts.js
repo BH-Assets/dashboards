@@ -568,7 +568,7 @@
     try { return await p; } finally { if (S.refP && S.refP.p === p) S.refP = null; }
   }
   async function loadRefFor(pid) {
-    var R = { pid: pid };
+    var R = { pid: pid, at: Date.now() };   // when this job's Procore lists were read (10 Dec 2026: shown on the Buyout list with Refresh)
     var get = async function (p) { try { return await pcAll(p); } catch (e) { return { error: e.message }; } };
     R.vendors = await get('/rest/v1.0/projects/' + pid + '/vendors');
     R.users = await get('/rest/v1.0/projects/' + pid + '/users');

@@ -168,6 +168,26 @@
     if (want && ser.charAt(0) !== want) return { t: 'Series ' + ser.charAt(0) + 'xx is for ' + SERIES_NAME[ser.charAt(0)] + 's, but this is a ' + SERIES_NAME[want] + ' (' + want + 'xx).' };
     return null;
   }
+  /* cost types on a commitment's lines (Tiffany, 10 Dec 2026: 2507-01301 Jobsite Trailer was 01-401.S). POs are O, M or X;
+     dumpsters, portable toilets, handwash stations and jobsite trailers are always O. Lines from the commitments pull. */
+  var SITE_O = /dumpster|roll[- ]?off|toilet|porta|handwash|hand wash|trailer/i;
+  function typeCheck(c, ep) {
+    var A = H.apd && H.apd.cm, a = null; if (!A) return null;
+    Object.keys(A).some(function (k) { if (String(A[k].commitment_id) === String(c.id)) { a = A[k]; return true; } return false; });
+    if (!a || !(a.codes || []).length) return null;
+    /* only Long Forms and Short Forms take S (Tiffany, 10 Dec 2026); PSAs are O; POs are O, M or X */
+    var po = ep === 'purchase_order_contracts', form = formOf(c, ep), ser = String(c.number || '').replace(String(D().S.project.project_number || ''), '').match(/^\d/);
+    if (!form && ser) form = { 1: 'PSA', 3: 'PO', 4: 'LF', 9: 'SF' }[ser[0]] || '';
+    var bad = [];
+    a.codes.forEach(function (x) {
+      var t = String(x.type || '').toUpperCase(), lbl = x.code + '.' + t;
+      if (SITE_O.test((x.name || '') + ' ' + (a.title || '')) && t !== 'O') bad.push(lbl + ' should be ' + x.code + '.O (dumpsters, toilets, handwash and trailers are always O)');
+      else if (po && 'OMX'.indexOf(t) < 0) bad.push(lbl + ' should be O, M or X on a PO');
+      else if (form === 'PSA' && t !== 'O') bad.push(lbl + ' should be ' + x.code + '.O on a PSA');
+      else if (t === 'S' && form && form !== 'LF' && form !== 'SF') bad.push(lbl + ': S is only for Long Form and Short Form subcontracts');
+    });
+    return bad.length ? { t: 'Cost type: ' + bad.join('; ') + '. Fix the line in Procore, and the budget if it is typed the same way.' } : null;
+  }
   function buyCheck(c, type) {
     var T = D().pcTerms(), rp = c.retainage_percent == null || c.retainage_percent === '' ? null : Number(c.retainage_percent);
     if (rp == null) return { k: 'mut', t: '—' };
@@ -189,19 +209,23 @@
     if (stale()) return;
     var all = (R.woc || []).map(function (c) { return { c: c, ep: 'work_order_contracts' }; }).concat((R.poc || []).map(function (c) { return { c: c, ep: 'purchase_order_contracts' }; }));
     all.sort(function (a, b) { return String(a.c.number).localeCompare(String(b.c.number)); });
-    var total = 0, exec = 0, issues = 0, badNum = 0;
+    var total = 0, exec = 0, issues = 0, badNum = 0, badType = 0;
     var rows = all.map(function (x) {
-      var c = x.c, type = typeOf(c, x.ep), ck = buyCheck(c, type), nk = numCheck(c, x.ep), v = Number(c.grand_total || 0), key = x.ep + ':' + c.id, open = !!H.open[key];
-      total += v; if (c.executed) exec++; if (nk) badNum++; if (ck.k === 'bad' || ck.k === 'warn') issues++;
+      var c = x.c, type = typeOf(c, x.ep), ck = buyCheck(c, type), nk = numCheck(c, x.ep), tk = typeCheck(c, x.ep), v = Number(c.grand_total || 0), key = x.ep + ':' + c.id, open = !!H.open[key];
+      total += v; if (c.executed) exec++; if (nk) badNum++; if (tk) badType++; if (ck.k === 'bad' || ck.k === 'warn') issues++;
       var st = c.status === 'Approved' && c.executed ? ['ok', 'Executed'] : c.status === 'Draft' ? ['mut', 'Draft'] : c.status === 'Approved' ? ['warn', 'Not executed'] : ['warn', c.status || '—'];
       var lines = H.lines[key];
       return '<tr class="hub-buyrow' + (open ? ' is-open' : '') + '" data-key="' + esc(key) + '" tabindex="0" aria-expanded="' + open + '">' +
-        '<td><span class="hub-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><a class="hub-pclink" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener" title="Open ' + esc(c.number) + ' in Procore"><b>' + esc(c.number) + '</b> <span aria-hidden="true">↗</span></a>' + (nk ? '<div class="hub-numflag" title="' + esc(nk.t) + '">⚠ ' + esc(nk.t) + '</div>' : '') + '</td><td>' + esc((c.vendor && (c.vendor.company || c.vendor.name)) || '') + '</td><td class="mut">' + esc(c.title || '') + '</td><td>' + esc(type) + '</td>' +
+        '<td><span class="hub-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><a class="hub-pclink" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener" title="Open ' + esc(c.number) + ' in Procore"><b>' + esc(c.number) + '</b> <span aria-hidden="true">↗</span></a>' + (nk ? '<div class="hub-numflag" title="' + esc(nk.t) + '">⚠ ' + esc(nk.t) + '</div>' : '') + (tk ? '<div class="hub-numflag" title="' + esc(tk.t) + '">⚠ ' + esc(tk.t) + '</div>' : '') + '</td><td>' + esc((c.vendor && (c.vendor.company || c.vendor.name)) || '') + '</td><td class="mut">' + esc(c.title || '') + '</td><td>' + esc(type) + '</td>' +
         '<td class="num">' + money(v) + '</td><td><span class="hub-pill ' + st[0] + '">' + esc(st[1]) + '</span></td><td class="hub-ck ' + ck.k + '">' + esc(ck.t) + '</td><td>' + sovChip(x) + '</td></tr>' +
         (open ? '<tr class="hub-lines"><td colspan="8">' + (x.ep === 'work_order_contracts' ? sovPanel(c) : '') + '<a class="hub-pclink small" href="' + esc(pcUrl(x.ep, c.id)) + '" target="_blank" rel="noopener">Open ' + esc(c.number) + ' in Procore ↗</a>' +
           (c.status === 'Draft' ? '<span class="hub-draftacts"><button type="button" class="bh-btn-outline" data-editdraft="' + esc(key) + '">Edit this Draft</button><button type="button" class="bh-btn-outline" data-deldraft="' + esc(key) + '">Delete Draft</button></span><div class="hub-editslot" data-editslot="' + esc(c.id) + '"></div>' : '') + (lines === 'loading' ? '<span class="bh-caption">Loading cost codes…</span>' : lines && lines.error ? '<span class="hub-ck bad">' + esc(lines.error) + '</span>' : linesTable(lines || [])) + '</td></tr>' : '');
     });
-    el.innerHTML = '<div class="hub-kpis small">' + [['Commitments', all.length], ['Committed', money(total).replace(/\.\d\d$/, '')], ['Executed', exec + ' of ' + all.length], ['Prime contract issues', issues]].concat(badNum ? [['Wrong number format', badNum]] : []).map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(String(k[1])) + '</b></div>'; }).join('') + '</div>' +
+    /* 10 Dec 2026 (Thomas Carroll: a commitment changed in Procore still showed its old status, title and vendor here): the list is
+       read from Procore when the job opens, so say when, and let the PM read it again. Same calls as opening the job. */
+    var asOf = R.at ? new Date(R.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+    el.innerHTML = '<div class="hub-fresh">From Procore' + (asOf ? ' at ' + esc(asOf) : '') + '. Changed something in Procore since then? <button type="button" class="su-link" data-buyrefresh>Refresh from Procore</button></div>' +
+      '<div class="hub-kpis small">' + [['Commitments', all.length], ['Committed', money(total).replace(/\.\d\d$/, '')], ['Executed', exec + ' of ' + all.length], ['Prime contract issues', issues]].concat(badNum ? [['Wrong number format', badNum]] : []).concat(badType ? [['Wrong cost type', badType]] : []).map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(String(k[1])) + '</b></div>'; }).join('') + '</div>' +
       '<div class="bh-table-wrap"><table class="bh-table hub-table"><thead><tr><th>Number</th><th>Trade partner</th><th>Scope</th><th>Type</th><th class="num">Value</th><th>Status</th><th>Prime contract check</th><th>SOV breakdown</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
     $('#t-commitments').textContent = all.length + ' commitments · ' + (all.length - exec) + ' not executed';
     if (D().redraw) D().redraw();   // puts an open Edit this Draft card back under its row
@@ -853,6 +877,7 @@
     if (t.dataset && t.dataset.sovok) { sovAction('ok', t.dataset.sovok); return; }
     if (t.dataset && t.dataset.sovback) { sovAction('back', t.dataset.sovback); return; }
     /* Draft commitments (PM request 2, 9 Dec 2026): edit on the Commitments tab, or delete in Procore after an "are you sure" */
+    if (t.hasAttribute && t.hasAttribute('data-buyrefresh')) { t.disabled = true; t.textContent = 'Refreshing…'; D().S.ref = null; H.lines = {}; H.apd = null; renderBuy().then(function () { if (window.BHSetup) { var X = window.BHSetup._t && window.BHSetup._t.X; if (X) X.pid = null; window.BHSetup.ensure(); } }).catch(function (e) { D().msg(e.message, true); }); return; }
     if (t.dataset && t.dataset.editdraft) { var ek = t.dataset.editdraft.split(':'); D().editDraft(ek[0], ek[1]); return; }
     if (t.dataset && t.dataset.deldraft) { delDraft(t.dataset.deldraft, t); return; }
     if (t.closest && t.closest('.hub-sov')) return;   // clicks inside the panel don't collapse the row

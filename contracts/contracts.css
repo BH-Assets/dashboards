@@ -382,3 +382,6 @@ body.hub-page{background:#f7f5f1;margin:0}
 .cd-inline-foot .cd-ack{flex:1 1 100%}
 .hub-numflag{margin-top:3px;font-size:11.5px;line-height:1.3;color:#9b1c1c;max-width:260px;white-space:normal}
 .su-unmatched summary{color:#9b1c1c}
+.su-ct{font:600 13px var(--bh-font);border:1px solid #e8e6e7;padding:1px 2px;background:#fff}
+.su-nb-acts{display:flex;gap:14px}
+.hub-fresh{font-size:12.5px;color:#484b4d;margin:0 0 8px}
