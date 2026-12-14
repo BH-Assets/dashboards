@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://graph.microsoft.com https://login.microsoftonline.com https://*.sharepoint.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; frame-src https://login.microsoftonline.com; base-uri 'self'; object-src 'none'; form-action 'self' https://login.microsoftonline.com;">
+<meta name="robots" content="noindex">
+<title>Job history review · Bailey-Harris</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="review.css?v=20261214a">
+<link rel="stylesheet" href="/bh-shell.css">
+</head>
+<body class="bh-page hr-page">
+<div class="bh-topbar"></div>
+<header class="bh-header hr-header">
+  <div><h1 class="bh-desk-name">Job history review</h1><div class="bh-desk-sub">Figures pulled from CE and Procore · the PM confirms · the VP/PD approves</div></div>
+  <span class="bh-header-spacer"></span>
+  <div class="bh-asof" id="asof" hidden><span class="bh-label">Data as of</span><strong id="asof-v"></strong></div>
+  <a class="bh-btn-outline" id="to-queue" href="./" hidden>All jobs in review</a>
+  <div class="bh-avatar" id="avatar">--</div>
+</header>
+<main class="hr-main">
+  <div class="hr-msg" id="msg" hidden></div>
+  <div id="view"><p class="bh-caption">Signing in…</p></div>
+</main>
+<script src="/msal-browser.min.js"></script>
+<script src="review.js?v=20261214a"></script>
+</body>
+</html>
