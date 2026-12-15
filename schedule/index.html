@@ -1199,7 +1199,9 @@ function heroStat(label,v,band,sub,suffix="",sv=""){return`<div class="h-stat ${
    SV's finish slip and execution under ours (same rule, so they should agree). */
 function parseSV(text){
   const t=String(text||"").replace(/\s+/g," "),out={},num=x=>x==null||/N\/A/i.test(x)?null:+x.replace("+",""),iso=d=>d.slice(6)+"-"+d.slice(0,2)+"-"+d.slice(3,5);
-  const re=/(\d\d\/\d\d\/\d{4}) (?:(\d{1,3}|N\/A) )?((?:(?!\d\d\/\d\d\/\d{4}).)+?) (\d\d\/\d\d\/\d{4}) (?:[^\d+\-NI ]+ )?(\d{1,3}) ([+-]?\d+|N\/A) ([+-]?\d+|N\/A) (\d{1,3}|N\/A) (\d{1,3}|N\/A)/g;let m;
+  // Some SV projects show an extra "Con Var" column between SV Score and Finish Slip (Comer Hall, Fox Run and 16 others, 15 Dec 2026)
+  const cv=/SV Score Con Var/i.test(t)?"(?:[+-]?\\d+|N\\/A) ":"";
+  const re=new RegExp("(\\d\\d\\/\\d\\d\\/\\d{4}) (?:(\\d{1,3}|N\\/A) )?((?:(?!\\d\\d\\/\\d\\d\\/\\d{4}).)+?) (\\d\\d\\/\\d\\d\\/\\d{4}) (?:[^\\d+\\-NI ]+ )?(\\d{1,3}) "+cv+"([+-]?\\d+|N\\/A) ([+-]?\\d+|N\\/A) ([+-]?\\d{1,3}|N\\/A) (\\d{1,3}|N\\/A)","g");let m;
   while((m=re.exec(t))){out[iso(m[1])]={sps:num(m[2]),desc:m[3].trim(),finish:iso(m[4]),svScore:num(m[5]),finishSlip:num(m[6]),cpSlip:num(m[7]),exec:num(m[8]),change:num(m[9])};}
   const ri=/(\d\d\/\d\d\/\d{4}) ((?:(?!\d\d\/\d\d\/\d{4}).)+?) (\d\d\/\d\d\/\d{4}) (?:[^\d ]+ )?(\d{1,3}) (?:[^\d ]+ )?Initial Schedule/g;
   while((m=ri.exec(t))){const k=iso(m[1]);if(!out[k])out[k]={sps:null,desc:m[2].trim(),finish:iso(m[3]),svScore:num(m[4]),finishSlip:null,cpSlip:null,exec:null,change:null,initial:true};}
