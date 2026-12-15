@@ -25,6 +25,16 @@
 .sd-jobmenu .opt:hover,.sd-jobmenu .opt.is-active{background:var(--cream)}
 .sd-jobmenu .opt[aria-selected="true"]{font-weight:700}
 .sd-jobmenu .none{padding:10px 12px;font-size:13px;color:var(--muted)}
+.sd-cmpbar{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}.sd-cmpbar label{display:flex;flex-direction:column;gap:4px}
+.sd-printhead{display:none}
+@media print{
+  header.lh,.hero,.sd-nav,.sd-loader,.endband,.sd-tabs,.bh-topbar,#empty{display:none!important}
+  .sd-printhead{display:block;font:700 12px var(--bh-font,Figtree,sans-serif);letter-spacing:.06em;text-transform:uppercase;border-bottom:2px solid #211e1e;padding:0 0 6px;margin:0 0 12px}
+  .sd-pg .wrap{padding:0!important;max-width:none}.sd-pg main.page{padding:0}
+  .sd-grid{display:block}.bh-panel{margin-bottom:14px}.bh-table tr,.sd-tile,svg{break-inside:avoid}h2{break-after:avoid}.bh-table-wrap{overflow:visible!important;max-height:none!important}.bh-table{font-size:10px}.sd-row-btn td:first-child{white-space:normal}
+  .sd-tile b{font-size:22px}.sd-tiles{grid-template-columns:repeat(4,1fr)}
+  a{color:inherit;text-decoration:none}
+}
 .sd-basesum{min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;font-size:13px;font-weight:600;line-height:1.3}
 .sd-basesum .bh-caption{white-space:nowrap}
 .sd-tag{font:600 12px var(--bh-font,Figtree,sans-serif);border:1px solid var(--line);background:#fff;padding:5px 6px;min-width:128px;cursor:pointer}
@@ -117,6 +127,12 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
 .h-stat .bh-label{color:var(--muted)}
 .h-stat b{font-size:40px;line-height:1;font-weight:700;letter-spacing:-.01em}
 .h-stat small{font-size:11px;color:var(--muted)}
+.h-stat .h-sv{display:block;margin-top:6px;padding-top:5px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+.h-stat .h-sv b{font-size:12px;font-weight:700;color:var(--ink);letter-spacing:0}
+.sd-svpanel{flex-basis:100%;background:#fff;border:1px solid var(--ink);padding:14px 16px;margin-top:4px}
+.sd-svpanel textarea{width:100%;box-sizing:border-box;height:120px;font:12px ui-monospace,Consolas,monospace;border:1px solid var(--line);padding:8px}
+.sd-svpanel .row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.sd-svpanel p{margin:0 0 8px;font-size:13px}
 .h-stat.is-ok{border-bottom-color:#2e8b3e}.h-stat.is-warn{border-bottom-color:#e0a100}.h-stat.is-bad{border-bottom-color:#c4161c}
 .hero .caption{position:absolute;right:16px;bottom:10px;background:var(--ink);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px}
 /* tabs, after the launcher's application tabs */
@@ -202,6 +218,7 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
   <a class="sd-tab" href="#quality" data-view="quality">DCMA 14-point</a>
   <a class="sd-tab" href="#gao" data-view="gao">GAO best practices</a>
   <a class="sd-tab" href="#execution" data-view="execution">Execution</a>
+  <a class="sd-tab" href="#compare" data-view="compare">Compare</a>
   <a class="sd-tab" href="#milestones" data-view="milestones">Milestones</a>
   <a class="sd-tab is-help" href="#about" data-view="about">About BH scores</a>
 </div></nav>
@@ -214,12 +231,21 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
   <div class="sd-basebox"><span class="bh-label">Baselines</span><div class="sd-basesum" id="basesum">None tagged</div></div>
 
   <button class="bh-btn-outline" id="export">Export metrics</button>
+  <button class="bh-btn-outline" id="printv" title="Print or save as PDF the view on screen">Print</button>
+  <button class="bh-btn-outline" id="xlsv" title="Download the tables on screen as an Excel workbook">Excel</button>
+  <button class="bh-btn-outline" id="svopen" title="Paste Schedule Validator's figures for this job so they show under the cards">SV figures</button>
+  <div class="sd-svpanel" id="svpanel" hidden>
+    <p><strong>Schedule Validator figures for <span id="svjob"></span>.</strong> In Schedule Validator, open this job's Schedules page, press Ctrl+A then Ctrl+C, and paste below. Do the same for page 2 and paste it underneath. The desk keeps SV Score, SPS, finish slip, CP slip, execution and change % for each data date, and shows them under the cards.</p>
+    <textarea id="svtext" placeholder="Paste Schedule Validator's Schedules page here"></textarea>
+    <div class="row"><button class="bh-btn" id="svsave">Save SV figures</button><button class="bh-btn-outline" id="svcancel">Cancel</button><span class="bh-caption" id="svmsg"></span></div>
+  </div>
   <input type="file" id="file" accept=".xer" multiple hidden>
   <div class="bh-caption">Dropped files load as updates; tag them in Schedules.</div>
   <div class="sd-files" id="files"></div>
   <div class="sd-store" id="store"><span class="sd-dot"></span><span id="store-t">Connecting to SharePoint…</span></div>
 </div></div>
 <main class="wrap page sd-drop" id="main">
+    <div class="sd-printhead" id="printhead"></div>
     <div id="empty" class="sd-empty"><div class="bh-panel">
       <div class="sd-panel-h"><h2 class="bh-section-title">Start with a job's updates</h2></div>
       <ol>
@@ -301,6 +327,10 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
             <div id="d-p"></div>
           </div>
         </div>
+        <div class="sd-section bh-panel">
+          <div class="sd-panel-h"><h2 class="bh-section-title">Progress curve</h2><span class="bh-caption">Actual % complete in each update vs the plan</span></div>
+          <div id="d-curve"></div>
+        </div>
       </section>
 
       <!-- SCHEDULES TABLE -->
@@ -346,9 +376,26 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
         </div>
         <div class="sd-section"><h2 class="bh-section-title" id="fs-title">Tasks failed to start</h2><div class="bh-table-wrap"><table class="bh-table" id="x-fs"></table></div></div>
         <div class="sd-section"><h2 class="bh-section-title" id="ff-title">Tasks failed to finish</h2><div class="bh-table-wrap"><table class="bh-table" id="x-ff"></table></div></div>
+        <div class="sd-section"><h2 class="bh-section-title" id="un-title">Unplanned work</h2><div class="sd-note" style="margin-top:0">Tasks that started or finished between the two data dates although the earlier update didn't schedule them to, including tasks added since.</div><div class="bh-table-wrap"><table class="bh-table" id="x-un"></table></div></div>
       </section>
 
       <!-- MILESTONES -->
+      <section data-panel="compare" hidden>
+        <div class="sd-cmpbar" id="cmp-pick"></div>
+        <h2 class="bh-section-title" id="cmp-head"></h2>
+        <div class="sd-tiles sd-section" id="cmp-tiles" style="margin-top:12px"></div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Schedule changes</h2><span class="bh-caption">Click a row to see the activities or relationships</span></div>
+          <div class="bh-table-wrap"><table class="bh-table" id="cmp-changes"></table></div></div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Milestone variance</h2><span class="bh-caption">Negative = later</span></div>
+          <div class="bh-table-wrap"><table class="bh-table" id="cmp-ms"></table></div></div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Start and finish variance</h2><span class="bh-caption"><label style="display:inline-flex;gap:6px;align-items:center">Moved at least <select class="bh-select" id="cmp-varmin" style="min-height:30px;padding:2px 6px"><option value="1">1 day</option><option value="5">5 days</option><option value="10">10 days</option><option value="20">20 days</option></select></label></span></div>
+          <div class="sd-note" id="cmp-varcount" style="margin-top:0"></div><div class="bh-table-wrap"><table class="bh-table" id="cmp-var"></table></div></div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Critical path</h2><span class="bh-caption" id="cmp-cphead"></span></div>
+          <div class="bh-table-wrap"><table class="bh-table" id="cmp-cp"></table></div><div class="bh-table-wrap" style="margin-top:14px"><table class="bh-table" id="cmp-left"></table></div></div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Remaining work compression</h2><span class="bh-caption">Activity-days planned ahead, earlier vs later update</span></div>
+          <div id="cmp-comp"></div></div>
+      </section>
+
       <section data-panel="milestones" hidden>
         <h2 class="bh-section-title">Milestones by update</h2>
         <p class="bh-caption">Forecast date of each milestone in every update loaded. Change is calendar days against the first update loaded.</p>
@@ -527,6 +574,28 @@ function validation(s,base){
   const fm=Object.values(s.tasks).filter(r=>r.task_type==="TT_FinMile"&&!s.done(r)&&s.fin(r)).sort((a,b)=>s.fin(a)<s.fin(b)?-1:1).pop();
   const cpl=s.workdays(s.dd,s.finish),tfe=fm?(s.tf(fm)||0):0,cpli=cpl?Math.round(100*(cpl+tfe)/cpl)/100:null;
   C("cpli","CPLI (critical path length index)",cpli,"","≥ 0.95",cpli!==null&&cpli>=0.95,null,null,[],`${cpl} workdays to finish on the project calendar (holidays counted), ${Math.round(tfe)}d float on ${fm?s.lab(fm):"no finish milestone"}`);
+  // more diagnostics (14 Dec 2026): Schedule Validator lists these; none feed BH Quality, DCMA counts or the GAO ratings
+  const ride=o.filter(r=>r.status_code==="TK_NotStart"&&WORK.has(r.task_type)&&ds(r.early_start_date)===s.dd);
+  C("ride","Riding the data date (not started, forecast to start on the data date)",ride.length,"","Review",null,ride.length,n,ride.map(s.lab),"Work that should have started but is just pushed along each update. Compare with the previous update to see repeat offenders.");
+  const pairCount={};s.rels.forEach(r=>{const k=r.pred_task_id+">"+r.task_id;(pairCount[k]=pairCount[k]||[]).push(r);});
+  const dup=Object.values(pairCount).filter(v=>v.length>1&&(ids.has(v[0].task_id)||ids.has(v[0].pred_task_id)));
+  C("duprel","Duplicate relationships (same two activities linked more than once)",dup.length,"","Review",null,dup.length,nr,dup.map(v=>`${s.lab(s.tasks[v[0].pred_task_id])} → ${s.tasks[v[0].task_id].task_code} (${v.map(x=>x.pred_type.replace("PR_","")).join(" + ")})`),"A start-to-start plus finish-to-finish pair is often deliberate; two links of the same type never are.");
+  const fsSu={};s.rels.forEach(r=>{if(r.pred_type==="PR_FS"&&s.tasks[r.pred_task_id]&&s.tasks[r.task_id])(fsSu[r.pred_task_id]=fsSu[r.pred_task_id]||[]).push(r.task_id);});
+  const reach=(from,to,skip)=>{const seen=new Set([from]),st=[[from,0]];let visits=0;while(st.length){const [x,d]=st.pop();if(++visits>4000)return false;
+    for(const y of fsSu[x]||[]){if(x===from&&y===skip)continue;if(y===to)return true;if(!seen.has(y)&&d<60){seen.add(y);st.push([y,d+1]);}}}return false;};
+  const red=orl.filter(r=>r.pred_type==="PR_FS"&&!(+r.lag_hr_cnt)&&ids.has(r.task_id)&&reach(r.pred_task_id,r.task_id,r.task_id));
+  C("redundant","Redundant logic (a finish-to-start link already implied by another path)",pct(red.length,nr),"%","≤ 5%",pct(red.length,nr)<=5,red.length,nr,red.map(relLab),"Finish-to-start links with no lag only. Redundant links clutter the network and hide the real drivers.");
+  const hot=o.map(r=>({r,k:(pr[r.task_id]||[]).length+(su[r.task_id]||[]).length})).filter(x=>x.k>=10).sort((a,b)=>b.k-a.k);
+  C("hotspots","Network hotspots (10 or more predecessors plus successors)",hot.length,"","Review",null,hot.length,n,hot.map(x=>`${s.lab(x.r)} (${(pr[x.r.task_id]||[]).length} in, ${(su[x.r.task_id]||[]).length} out)`),"One activity tying a lot of work together is a single point of failure for the schedule.");
+  const dens=n?Math.round(10*o.reduce((a,r)=>a+(pr[r.task_id]||[]).length+(su[r.task_id]||[]).length,0)/n)/10:null;
+  C("density","Logic density (average links per open activity)",dens,"","2 to 4",dens==null?null:dens>=2&&dens<=4,null,null,[],"Under 2 suggests missing logic; over 4 suggests redundant or over-linked logic.");
+  const byDesc={};Object.values(s.tasks).forEach(r=>{if(EX.has(r.task_type))return;const k=(r.wbs_id||"")+"|"+(r.task_name||"").trim().toLowerCase();if(k.endsWith("|"))return;(byDesc[k]=byDesc[k]||[]).push(r);});
+  const dd2=Object.values(byDesc).filter(v=>v.length>1);
+  C("dupdesc","Duplicate descriptions (same name twice in one WBS)",dd2.length,"","Review",null,dd2.length,null,dd2.map(v=>`"${v[0].task_name}" × ${v.length}: ${v.map(r=>r.task_code).join(", ")}${s.wbs[v[0].wbs_id]?" · "+(s.wbs[v[0].wbs_id].wbs_name||""):""}`),"Usually a copy-and-paste left behind or two activities that need clearer names.");
+  const longLag=orl.filter(r=>+r.lag_hr_cnt/s.hpd(s.tasks[r.task_id])>=10);
+  C("longlag","Long lags (10 workdays or more)",longLag.length,"","Review",null,longLag.length,nr,longLag.map(relLab),"A long lag usually stands for work (curing, review, delivery) that should be its own activity.");
+  const soft=o.filter(r=>(r.cstr_type&&!HARD.has(r.cstr_type))||(r.cstr_type2&&!HARD.has(r.cstr_type2)));
+  C("soft","Soft constraints (start or finish on or after / on or before, as late as possible)",pct(soft.length,n),"%","≤ 5%",pct(soft.length,n)<=5,soft.length,n,soft.map(r=>s.lab(r)+" ["+(CSTR[r.cstr_type]||CSTR[r.cstr_type2]||r.cstr_type||r.cstr_type2)+"]"));
   const order={logic:1,leads:2,lags:3,fs:4,hard:5,hifloat:6,negfloat:7,hidur:8,dates:9,rsrc:10,missed:11,cptest:12,cpli:13,bei:14};
   out.forEach(c=>c.dcma=order[c.key]||0);out.sort((a,b)=>(a.dcma||99)-(b.dcma||99));
   return out;}
@@ -546,8 +615,15 @@ function execution(c,p){
     if(W(ds(r.early_end_date)))fi.push({...row,ok:!!(u&&c.done(u))});});
   const sum=a=>{const o={all:[a.length,a.filter(x=>x.ok).length]};["Critical","Near critical","Non-critical"].forEach(k=>{const b=a.filter(x=>x.cls===k);o[k]=[b.length,b.filter(x=>x.ok).length];});return o;};
   const tot=st.length+fi.length,ok=st.filter(x=>x.ok).length+fi.filter(x=>x.ok).length;
+  // unplanned: work the later update shows started or finished in the window that the earlier update didn't schedule to (added tasks included)
+  const plS=new Set(st.map(x=>x.id)),plF=new Set(fi.map(x=>x.id)),In=x=>x&&x>=lo&&x<hi,unplanned=[];
+  Object.values(c.tasks).forEach(u=>{if(!WORK.has(u.task_type))return;const r=p.byCode[u.task_code];
+    const sNow=In(ds(u.act_start_date))&&!(r&&r.act_start_date)&&!plS.has(u.task_code),fNow=In(ds(u.act_end_date))&&!(r&&p.done(r))&&!plF.has(u.task_code);
+    if(sNow||fNow)unplanned.push({id:u.task_code,name:u.task_name,what:sNow&&fNow?"Started and finished":sNow?"Started":"Finished",sA:r?ds(r.early_start_date):null,fA:r?ds(r.early_end_date):null,
+      sB:ds(u.act_start_date),fB:ds(u.act_end_date),status:r?"":"Added since"});});
+  unplanned.sort((a,b)=>(a.sB||a.fB||"")<(b.sB||b.fB||"")?-1:1);
   return{from:lo,to:hi,prev:p,cur:c,index:tot?Math.round(100*ok/tot):null,start:sum(st),finish:sum(fi),
-    failedStart:st.filter(x=>!x.ok).sort((a,b)=>a.sA<b.sA?-1:1),failedFinish:fi.filter(x=>!x.ok).sort((a,b)=>a.fA<b.fA?-1:1)};}
+    failedStart:st.filter(x=>!x.ok).sort((a,b)=>a.sA<b.sA?-1:1),failedFinish:fi.filter(x=>!x.ok).sort((a,b)=>a.fA<b.fA?-1:1),unplanned};}
 
 /* Schedule Validator figures already on file, keyed by job code prefix + window, for calibration */
 const SV_REF={"WSCC|2026-08-19|2026-09-02":{index:44,start:{all:[28,13],Critical:[0,0],"Near critical":[25,12],"Non-critical":[3,1]},finish:{all:[49,21],Critical:[1,1],"Near critical":[44,19],"Non-critical":[4,1]},
@@ -672,8 +748,8 @@ function metricsFor(s,prev,checks){
 const STORE="bh-schedule-desk-v4";
 let JOBS={};            // name -> {rows:[metrics], S:[schedules] (this session only), V:[checks]}
 let CUR=null,qSel=0,xSel=0;
-function save(){try{const o={};Object.entries(JOBS).forEach(([k,j])=>o[k]={rows:j.rows,tags:j.tags||{},tagMeta:j.tagMeta||{}});localStorage.setItem(STORE,JSON.stringify(o));}catch(e){}}
-function restore(){try{const o=JSON.parse(localStorage.getItem(STORE)||"{}");Object.entries(o).forEach(([k,j])=>JOBS[k]={rows:j.rows||[],S:[],V:[],tags:j.tags||{},tagMeta:j.tagMeta||{}});}catch(e){}}
+function save(){try{const o={};Object.entries(JOBS).forEach(([k,j])=>o[k]={rows:j.rows,tags:j.tags||{},tagMeta:j.tagMeta||{},sv:j.sv||null});localStorage.setItem(STORE,JSON.stringify(o));}catch(e){}}
+function restore(){try{const o=JSON.parse(localStorage.getItem(STORE)||"{}");Object.entries(o).forEach(([k,j])=>JOBS[k]={rows:j.rows||[],S:[],V:[],tags:j.tags||{},tagMeta:j.tagMeta||{},sv:j.sv||null});}catch(e){}}
 /* Tags. Anyone can tag an update in the Schedules table:
    "Initial schedule": the first approved schedule. One per job; tagging another moves the tag.
    "Baseline": an approved re-baseline. Any number.
@@ -746,7 +822,7 @@ function render(){
   {const fb=$("files").querySelector(".sd-forget");if(fb)fb.onclick=()=>{delete JOBS[CUR];CUR=null;save();render();};}
   {const BL=j.S.length?baseList(j):j.rows.filter(r=>r.tag);
    $("basesum").innerHTML=BL.length?BL.map(b=>`<span style="white-space:nowrap;margin-right:14px">${fmt(b.dd)} <span class="bh-caption">${TAG_NAME[b.tag||tagOf(j,b)]}</span></span>`).join(""):'<span class="bh-caption">None tagged. Tag them in Schedules.</span>';}
-  renderHero();renderPortfolio(names);renderDashboard(j);renderSchedules(j);renderQuality(j);renderGao(j);renderExec(j);renderMilestones(j);renderAbout();}
+  renderHero();renderPortfolio(names);renderDashboard(j);renderSchedules(j);renderQuality(j);renderGao(j);renderExec(j);renderCompare(j);renderMilestones(j);renderAbout();}
 
 function renderPortfolio(names){
   const lat=names.map(n=>({name:n,r:latest(JOBS[n]),rows:JOBS[n].rows})).filter(x=>x.r);
@@ -785,6 +861,7 @@ function renderDashboard(j){
     tile("Critical path","Latest slip",L&&L.cpSlip,"slip")+tile("Execution index","Latest",L&&L.exec,"exec")+
     tile("BEI","Latest",L&&L.bei,"bei")+tile("Float erosion","Latest, workdays",L&&L.floatErosion,"slip");
   $("d-q").innerHTML=lineChart(rows.filter(r=>r.quality!=null).map(r=>({label:fmt(r.dd).slice(0,5),v:r.quality})),{goal:80});
+  $("d-curve").innerHTML=progressCurve(j);
   $("d-p").innerHTML=lineChart(rows.filter(r=>r.perf!=null).map(r=>({label:fmt(r.dd).slice(0,5),v:r.perf})),{goal:80});
   const fin=rows.filter(r=>r.finish);
   if(fin.length){const base=fin[0].finish;$("d-finish").innerHTML=lineChart(fin.map(r=>({label:fmt(r.dd).slice(0,5),v:calDays(base,r.finish)})),{min:Math.min(0,...fin.map(r=>calDays(base,r.finish)))-5,max:Math.max(10,...fin.map(r=>calDays(base,r.finish)))+5})+`<div class="sd-note">Days the forecast finish has moved since the first update loaded (${fmt(base)}). Latest: ${fmt(latest(j).finish)}.</div>`;}
@@ -839,7 +916,7 @@ function renderAbout(){
     `<tr class="sd-sumrow"><td>Total</td><td class="num">${PERF_WEIGHTS.reduce((a,x)=>a+x[2],0)}</td><td></td><td></td></tr>`;}
 
 function renderExec(j){
-  const ids=["x-sum","x-sv","x-fs","x-ff"];
+  const ids=["x-sum","x-sv","x-fs","x-ff","x-un"];
   if(j.S.length<2){$("x-tabs").innerHTML=`<div class="bh-caption">${j.S.length?"Load two or more updates to measure execution.":"Load this job's XER files again to see execution detail."}</div>`;ids.forEach(i=>$(i).innerHTML="");$("x-svnote").textContent="";$("x-note").textContent="";return;}
   const X=[];for(let i=1;i<j.S.length;i++)X.push(execution(j.S[i],j.S[i-1]));
   xSel=Math.min(Math.max(0,xSel),X.length-1);
@@ -857,7 +934,10 @@ function renderExec(j){
   const tbl=rows=>"<tr><th>Activity ID</th><th>Description</th><th>Class</th><th>Start (earlier)</th><th>Start (later)</th><th>Finish (earlier)</th><th>Finish (later)</th><th class='num'>Float</th><th>Status</th></tr>"+
     rows.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${r.cls==="Critical"?'<span class="bh-chip is-bad">Critical</span>':esc(r.cls)}</td><td>${fmt(r.sA)}</td><td>${fmt(r.sB)}</td><td>${fmt(r.fA)}</td><td>${fmt(r.fB)}</td><td class="num ${r.tf<0?"neg":""}">${r.tf??""}</td><td>${esc(r.status)}</td></tr>`).join("");
   $("fs-title").textContent=`Tasks failed to start (${x.failedStart.length} of ${x.start.all[0]})`;$("x-fs").innerHTML=tbl(x.failedStart);
-  $("ff-title").textContent=`Tasks failed to finish (${x.failedFinish.length} of ${x.finish.all[0]})`;$("x-ff").innerHTML=tbl(x.failedFinish);}
+  $("ff-title").textContent=`Tasks failed to finish (${x.failedFinish.length} of ${x.finish.all[0]})`;$("x-ff").innerHTML=tbl(x.failedFinish);
+  $("un-title").textContent=`Unplanned work (${x.unplanned.length})`;
+  $("x-un").innerHTML=x.unplanned.length?"<tr><th>Activity ID</th><th>Description</th><th>What happened</th><th>Planned start (earlier)</th><th>Planned finish (earlier)</th><th>Actual start</th><th>Actual finish</th><th>Note</th></tr>"+
+    x.unplanned.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${r.what}</td><td>${fmt(r.sA)}</td><td>${fmt(r.fA)}</td><td>${fmt(r.sB)}</td><td>${fmt(r.fB)}</td><td>${r.status?'<span class="bh-chip is-warn">'+r.status+'</span>':""}</td></tr>`).join(""):"<tr><td class='bh-caption'>No unplanned starts or finishes in this window.</td></tr>";}
 
 function renderMilestones(j){
   if(needDetail($("m-table"),j))return;
@@ -933,12 +1013,14 @@ const SP=(()=>{
     const r=await G(`/drives/${driveId}/root/children?$select=name,folder&$top=999`);const kids=(((await json(r))||{}).value||[]).filter(x=>x.folder);
     for(const k of kids){
       const base=`/drives/${driveId}/root:/${encodeURIComponent(k.name)}`;
-      const [mt,tg]=await Promise.all([G(base+"/metrics.json:/content"),G(base+"/tags.json")]);
+      const [mt,tg,svr]=await Promise.all([G(base+"/metrics.json:/content"),G(base+"/tags.json"),G(base+"/sv.json:/content")]);
+      const svj=svr.ok?await json(svr):null;
       const m=mt.ok?await json(mt):null;let tags=null;
       if(tg.ok){const it=await json(tg);etags[k.name]=it.eTag;const c=await G(`/drives/${driveId}/items/${it.id}/content`);tags=c.ok?await json(c):null;}
       const name=(m&&m.job)||(tags&&tags.job)||k.name;
       const j=JOBS[name]||(JOBS[name]={rows:[],S:[],V:[]});
       j.remote=k.name;if(tags){j.tags=tags.tags||{};j.tagMeta=tags.meta||{};j.sharedTags=true;}
+      if(svj&&svj.rows)j.sv={rows:svj.rows,by:svj.by||"",at:svj.updated||""};
       if(force){j.S=[];j.V=[];j.fetched=false;}
       if(m&&Array.isArray(m.rows)&&!j.S.length)j.rows=m.rows;else if(j.S.length)rebuild(name);
     }
@@ -957,6 +1039,12 @@ const SP=(()=>{
     try{const r=await G("/sites/"+SP_HOST+":/sites/Resources?$select=id");if(!r.ok)return;const id=(await json(r)).id;
       const f=await G(`/sites/${id}/drive/root:/Compliance%20Dashboard/jobs_public.json:/content`);if(!f.ok)return;
       const d=await json(f);PROCORE=((d&&d.projects)||[]).filter(p=>p.group==="active"&&p.project_number);render();}catch(e){}};
+  api.saveSV=async function(name){
+    const j=JOBS[name];if(!ok||!j||!j.sv)return false;j.remote=folderOf(name);
+    const r=await put(path(name,"sv.json"),new Blob([JSON.stringify({job:name,source:"Schedule Validator Schedules page, pasted",updated:j.sv.at,by:STORE_ME,rows:j.sv.rows},null,1)],{type:"application/json"}),"application/json");
+    if(!r.ok){if(!denied(r,"save SV figures"))status(`SV figures didn't save (HTTP ${r.status}).`,"is-bad");return false;}
+    api.canWrite=true;onStatus();return true;};
+  api.isOn=()=>ok;
   api.hasTags=name=>!!(JOBS[name]&&JOBS[name].sharedTags);
   async function put(p,body,type,ifMatch){
     const h={"Content-Type":type};if(ifMatch)h["If-Match"]=ifMatch;
@@ -989,9 +1077,136 @@ const SP=(()=>{
     await put(path(name,"metrics.json"),new Blob([JSON.stringify({job:name,generated:new Date().toISOString(),by:STORE_ME,rows:j.rows})],{type:"application/json"}),"application/json");};
   return api;})();
 
+/* ===================== Compare two updates (14 Dec 2026) =====================
+   Schedule Validator-style reports built from two XERs: schedule changes, milestone and start/finish variance,
+   the critical path, and remaining work compression. Activities are matched on activity ID, relationships on
+   predecessor and successor IDs. */
+let CMP={a:null,b:null,varMin:5};
+const isWork=r=>r&&!EX.has(r.task_type);
+function relKey(s,r){return s.tasks[r.pred_task_id].task_code+"→"+s.tasks[r.task_id].task_code;}
+function scheduleChanges(A,B){
+  const out=[],add=(key,label,items,note)=>out.push({key,label,items,note:note||""});
+  const codesA=new Set(Object.keys(A.byCode)),codesB=new Set(Object.keys(B.byCode));
+  const both=[...codesB].filter(c=>codesA.has(c)).map(c=>[A.byCode[c],B.byCode[c]]);
+  add("added","Activities added",[...codesB].filter(c=>!codesA.has(c)).map(c=>B.lab(B.byCode[c])));
+  add("deleted","Activities deleted",[...codesA].filter(c=>!codesB.has(c)).map(c=>A.lab(A.byCode[c])));
+  add("desc","Description changed",both.filter(([a,b])=>(a.task_name||"")!==(b.task_name||"")).map(([a,b])=>`${b.task_code}: "${a.task_name}" → "${b.task_name}"`));
+  add("dur","Original duration changed",both.filter(([a,b])=>Math.round(A.days(a,"target_drtn_hr_cnt"))!==Math.round(B.days(b,"target_drtn_hr_cnt"))).map(([a,b])=>`${B.lab(b)}: ${Math.round(A.days(a,"target_drtn_hr_cnt"))}d → ${Math.round(B.days(b,"target_drtn_hr_cnt"))}d`));
+  add("actual","Actual dates changed after being recorded",both.filter(([a,b])=>(a.act_start_date&&ds(a.act_start_date)!==ds(b.act_start_date))||(a.act_end_date&&ds(a.act_end_date)!==ds(b.act_end_date))).map(([a,b])=>`${B.lab(b)}: start ${fmt(ds(a.act_start_date))||"—"} → ${fmt(ds(b.act_start_date))||"—"}, finish ${fmt(ds(a.act_end_date))||"—"} → ${fmt(ds(b.act_end_date))||"—"}`),"Actuals should not change once reported.");
+  add("cal","Calendar changed",both.filter(([a,b])=>a.clndr_id!==b.clndr_id).map(([a,b])=>B.lab(b)));
+  add("cstr","Constraint added, changed or removed",both.filter(([a,b])=>(a.cstr_type||"")!==(b.cstr_type||"")||ds(a.cstr_date)!==ds(b.cstr_date)).map(([a,b])=>`${B.lab(b)}: ${(CSTR[a.cstr_type]||a.cstr_type||"none")}${a.cstr_date?" "+fmt(ds(a.cstr_date)):""} → ${(CSTR[b.cstr_type]||b.cstr_type||"none")}${b.cstr_date?" "+fmt(ds(b.cstr_date)):""}`));
+  const RA={},RB={};A.rels.forEach(r=>RA[relKey(A,r)]=r);B.rels.forEach(r=>RB[relKey(B,r)]=r);
+  const lagd=(s,r)=>Math.round(+r.lag_hr_cnt/s.hpd(s.tasks[r.task_id]));
+  add("reladd","Relationships added",Object.keys(RB).filter(k=>!RA[k]).map(k=>`${k} (${RB[k].pred_type.replace("PR_","")}${lagd(B,RB[k])?" "+lagd(B,RB[k])+"d":""})`));
+  add("reldel","Relationships deleted",Object.keys(RA).filter(k=>!RB[k]).map(k=>`${k} (${RA[k].pred_type.replace("PR_","")}${lagd(A,RA[k])?" "+lagd(A,RA[k])+"d":""})`));
+  const relBoth=Object.keys(RB).filter(k=>RA[k]);
+  add("reltype","Relationship type changed",relBoth.filter(k=>RA[k].pred_type!==RB[k].pred_type).map(k=>`${k}: ${RA[k].pred_type.replace("PR_","")} → ${RB[k].pred_type.replace("PR_","")}`));
+  add("lag","Lag changed",relBoth.filter(k=>lagd(A,RA[k])!==lagd(B,RB[k])).map(k=>`${k}: ${lagd(A,RA[k])}d → ${lagd(B,RB[k])}d`));
+  const fl=both.filter(([a,b])=>!B.done(b)&&isWork(b)&&A.tf(a)!=null&&B.tf(b)!=null&&Math.abs(B.tf(b)-A.tf(a))>20).sort(([a,b],[c,d])=>(B.tf(b)-A.tf(a))-(B.tf(d)-A.tf(c)));
+  add("float","Total float moved more than 20 workdays",fl.map(([a,b])=>`${B.lab(b)}: ${Math.round(A.tf(a))}d → ${Math.round(B.tf(b))}d`));
+  add("drvin","Joined the driving path",both.filter(([a,b])=>a.driving_path_flag!=="Y"&&b.driving_path_flag==="Y"&&!B.done(b)).map(([a,b])=>B.lab(b)));
+  add("drvout","Left the driving path (not complete)",both.filter(([a,b])=>a.driving_path_flag==="Y"&&b.driving_path_flag!=="Y"&&!B.done(b)).map(([a,b])=>B.lab(b)));
+  return out;}
+function dateVariance(A,B){
+  const rows=[];Object.values(B.tasks).forEach(b=>{if(!isWork(b))return;const a=A.byCode[b.task_code];if(!a)return;
+    const sA=A.st(a),sB=B.st(b),fA=A.fin(a),fB=B.fin(b);rows.push({r:b,ms:MS.has(b.task_type),sA,sB,fA,fB,ds:calDays(sB,sA),df:calDays(fB,fA),tf:B.done(b)?null:B.tf(b),done:B.done(b)});});
+  return rows;}
+function criticalPath(A,B){
+  const on=Object.values(B.tasks).filter(r=>r.driving_path_flag==="Y"&&!B.done(r)&&isWork(r)).sort((x,y)=>(B.st(x)||"")<(B.st(y)||"")?-1:1);
+  const left=Object.values(A.tasks).filter(r=>r.driving_path_flag==="Y"&&!A.done(r)&&isWork(r)).filter(r=>{const u=B.byCode[r.task_code];return u&&!B.done(u)&&u.driving_path_flag!=="Y";});
+  return{on:on.map(r=>({r,was:!!(A.byCode[r.task_code]&&A.byCode[r.task_code].driving_path_flag==="Y")})),left};}
+/* Remaining work compression (BH measure, not Schedule Validator's formula): activity-days planned in the 8 weeks after the
+   later data date, in the later update versus the earlier update. Positive = more work squeezed into the next 8 weeks. */
+function activityDays(s,from,to){let n=0;Object.values(s.tasks).forEach(r=>{if(!WORK.has(r.task_type)||s.done(r))return;
+  const a=ds(r.early_start_date)||s.dd,b=ds(r.early_end_date);if(!b)return;const lo=a>from?a:from,hi=b<to?b:to;if(hi<lo)return;n+=Math.max(1,s.workdays(lo,hi));});return n;}
+function compression(A,B){const from=B.dd,to=addDays(B.dd,56),a=activityDays(A,from,to),b=activityDays(B,from,to);
+  const months=[];for(let i=0;i<6;i++){const m0=addMonths(B.dd.slice(0,7)+"-01",i),m1=addMonths(m0,1);months.push({label:new Date(m0+"T12:00:00").toLocaleDateString("en-US",{month:"short",year:"2-digit"}),a:activityDays(A,m0>B.dd?m0:B.dd,addDays(m1,-1)),b:activityDays(B,m0>B.dd?m0:B.dd,addDays(m1,-1))});}
+  return{a,b,pct:a?Math.round(100*(b-a)/a):null,months,from,to};}
+function addDays(d,n){const x=new Date(d+"T12:00:00");x.setDate(x.getDate()+n);return x.toISOString().slice(0,10);}
+function addMonths(d,n){const x=new Date(d+"T12:00:00");x.setMonth(x.getMonth()+n);return x.toISOString().slice(0,10);}
+function pairBars(items){ // two bars per label: earlier (light) and later (black)
+  if(!items.length)return"";const W=560,H=190,L=10,B=30,T=18,max=Math.max(1,...items.map(i=>Math.max(i.a,i.b))),gw=(W-2*L)/items.length,bw=Math.min(28,gw/2-6);
+  return`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${items.map((it,i)=>{const x=L+i*gw+gw/2-bw-2,ha=(H-T-B)*it.a/max,hb=(H-T-B)*it.b/max;
+    return`<rect x="${x}" y="${H-B-ha}" width="${bw}" height="${ha}" fill="#c9c6c7"><title>Earlier: ${it.a}</title></rect><rect x="${x+bw+4}" y="${H-B-hb}" width="${bw}" height="${hb}" fill="#211e1e"><title>Later: ${it.b}</title></rect><text x="${x+bw}" y="${H-10}" font-size="10" text-anchor="middle" fill="#484b4d">${esc(it.label)}</text><text x="${x+bw/2}" y="${H-B-ha-4}" font-size="9" text-anchor="middle" fill="#484b4d">${it.a}</text><text x="${x+bw*1.5+4}" y="${H-B-hb-4}" font-size="9" text-anchor="middle">${it.b}</text>`;}).join("")}</svg><div class="sd-legend"><span style="--c:#c9c6c7">Earlier update</span><span style="--c:#211e1e">Later update</span></div>`;}
+function itemsTable(list,id){ // category rows that open to show their items, same pattern as the DCMA table
+  return"<tr><th>Change</th><th class='num'>Count</th><th>Notes</th></tr>"+list.map((c,i)=>`<tr class="${c.items.length?"sd-row-btn":""}" data-i="${i}"><td>${c.items.length?"▸ ":""}${esc(c.label)}</td><td class="num">${c.items.length}</td><td class="bh-caption">${esc(c.note)}</td></tr><tr class="sd-items" data-for="${i}" hidden><td colspan="3"><ul>${c.items.slice(0,300).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${c.items.length>300?`<div class="sd-note">${c.items.length-300} more not shown (all of them are in the Excel export)</div>`:""}</td></tr>`).join("");}
+function renderCompare(j){
+  const ids=["cmp-changes","cmp-ms","cmp-var","cmp-cp","cmp-left"];
+  if(!j.S||j.S.length<2){$("cmp-pick").innerHTML=`<div class="bh-caption">${j.S&&j.S.length?"Load two or more updates to compare.":"Load this job's XER files to compare updates."}</div>`;ids.forEach(i=>$(i).innerHTML="");["cmp-tiles","cmp-comp","cmp-head"].forEach(i=>$(i).innerHTML="");return;}
+  const S=j.S;if(!S.find(s=>s.file===CMP.b))CMP.b=S[S.length-1].file;if(!S.find(s=>s.file===CMP.a)||CMP.a===CMP.b){const bi=S.findIndex(s=>s.file===CMP.b);CMP.a=S[Math.max(0,bi-1)].file;}
+  const opt=sel=>S.map(s=>`<option value="${esc(s.file)}" ${s.file===sel?"selected":""}>${fmt(s.dd)} · ${esc(s.code)}</option>`).join("");
+  $("cmp-pick").innerHTML=`<label><span class="bh-label">Earlier update</span><select class="bh-select" id="cmpA">${opt(CMP.a)}</select></label><label><span class="bh-label">Later update</span><select class="bh-select" id="cmpB">${opt(CMP.b)}</select></label>`;
+  $("cmpA").onchange=e=>{CMP.a=e.target.value;renderCompare(j);};$("cmpB").onchange=e=>{CMP.b=e.target.value;renderCompare(j);};
+  let A=S.find(s=>s.file===CMP.a),B=S.find(s=>s.file===CMP.b);if(A.dd>B.dd){const t=A;A=B;B=t;}
+  $("cmp-head").textContent=`${fmt(A.dd)} → ${fmt(B.dd)} · finish ${fmt(A.finish)} → ${fmt(B.finish)} (${sgn(calDays(B.finish,A.finish))} days)`;
+  const ch=scheduleChanges(A,B),cnt=k=>(ch.find(c=>c.key===k)||{items:[]}).items.length,cp=criticalPath(A,B),comp=compression(A,B);
+  const t=(l,s2,v,cls)=>`<div class="sd-tile ${cls||""}"><div><div class="bh-label">${l}</div><small>${s2}</small></div><b>${v}</b></div>`;
+  $("cmp-tiles").innerHTML=t("Activities","Added / deleted",cnt("added")+" / "+cnt("deleted"))+t("Relationships","Added / deleted",cnt("reladd")+" / "+cnt("reldel"))+
+    t("Durations","Original duration changed",cnt("dur"))+t("Float","Moved over 20 workdays",cnt("float"))+t("Driving path","Joined / left",cnt("drvin")+" / "+cnt("drvout"))+
+    t("Actuals changed","After being recorded",cnt("actual"),cnt("actual")?"is-bad":"is-ok")+t("Compression","Next 8 weeks",comp.pct==null?"—":sgn(comp.pct)+"%",comp.pct==null?"":comp.pct<=10?"is-ok":comp.pct<=25?"is-warn":"is-bad");
+  $("cmp-changes").innerHTML=itemsTable(ch);
+  $("cmp-changes").querySelectorAll(".sd-row-btn").forEach(tr=>tr.onclick=()=>{const x=$("cmp-changes").querySelector(`[data-for="${tr.dataset.i}"]`);x.hidden=!x.hidden;tr.classList.toggle("is-selected",!x.hidden);});
+  const V=dateVariance(A,B);
+  const ms=V.filter(v=>v.ms).sort((x,y)=>(x.fB||"")<(y.fB||"")?-1:1);
+  $("cmp-ms").innerHTML="<tr><th>Milestone</th><th>Earlier</th><th>Later</th><th class='num'>Change, days</th><th class='num'>Float</th><th>Status</th></tr>"+
+    ms.map(v=>`<tr><td>${esc(B.lab(v.r))}</td><td>${fmt(v.fA)}</td><td>${fmt(v.fB)}</td><td class="num ${v.df<0?"neg":""}">${v.df==null?"":sgn(v.df)}</td><td class="num ${v.tf<0?"neg":""}">${v.tf==null?"":Math.round(v.tf)}</td><td>${v.done?'<span class="bh-chip">Complete</span>':""}</td></tr>`).join("");
+  const vv=V.filter(v=>!v.ms&&(Math.abs(v.ds||0)>=CMP.varMin||Math.abs(v.df||0)>=CMP.varMin)).sort((x,y)=>(x.df||0)-(y.df||0));
+  $("cmp-varmin").value=String(CMP.varMin);$("cmp-varmin").onchange=e=>{CMP.varMin=+e.target.value;renderCompare(j);};
+  $("cmp-varcount").textContent=`${vv.length} activities moved ${CMP.varMin} or more calendar days (start or finish)`;
+  $("cmp-var").innerHTML="<tr><th>Activity</th><th>Start (earlier)</th><th>Start (later)</th><th class='num'>Start change</th><th>Finish (earlier)</th><th>Finish (later)</th><th class='num'>Finish change</th><th class='num'>Float</th></tr>"+
+    vv.slice(0,400).map(v=>`<tr><td>${esc(B.lab(v.r))}</td><td>${fmt(v.sA)}</td><td>${fmt(v.sB)}</td><td class="num ${v.ds<0?"neg":""}">${v.ds==null?"":sgn(v.ds)}</td><td>${fmt(v.fA)}</td><td>${fmt(v.fB)}</td><td class="num ${v.df<0?"neg":""}">${v.df==null?"":sgn(v.df)}</td><td class="num ${v.tf<0?"neg":""}">${v.tf==null?"":Math.round(v.tf)}</td></tr>`).join("")+(vv.length>400?`<tr><td colspan="8" class="bh-caption">${vv.length-400} more not shown; all are in the Excel export.</td></tr>`:"");
+  $("cmp-cphead").textContent=`${cp.on.length} open activities on the driving path in the ${fmt(B.dd)} update · ${cp.on.filter(x=>!x.was).length} new to it · ${cp.left.length} left it`;
+  $("cmp-cp").innerHTML="<tr><th>Activity</th><th>Start</th><th>Finish</th><th class='num'>Float</th><th>Status</th><th>Driving in earlier update?</th></tr>"+
+    cp.on.map(x=>`<tr><td>${esc(B.lab(x.r))}</td><td>${fmt(B.st(x.r))}</td><td>${fmt(B.fin(x.r))}</td><td class="num ${B.tf(x.r)<0?"neg":""}">${B.tf(x.r)==null?"":Math.round(B.tf(x.r))}</td><td>${esc(STATUS[x.r.status_code]||"")}</td><td>${x.was?"Yes":'<span class="bh-chip is-warn">New</span>'}</td></tr>`).join("");
+  $("cmp-left").innerHTML=cp.left.length?"<tr><th>Left the driving path</th><th>Finish (later)</th><th class='num'>Float now</th></tr>"+cp.left.map(r=>{const u=B.byCode[r.task_code];return`<tr><td>${esc(B.lab(u))}</td><td>${fmt(B.fin(u))}</td><td class="num">${B.tf(u)==null?"":Math.round(B.tf(u))}</td></tr>`;}).join(""):"<tr><td class='bh-caption'>No open activity left the driving path.</td></tr>";
+  $("cmp-comp").innerHTML=`<div class="sd-note" style="margin-top:0">Activity-days planned from ${fmt(comp.from)} to ${fmt(comp.to)}: earlier update ${comp.a}, later update ${comp.b} (${comp.pct==null?"n/a":sgn(comp.pct)+"%"}). Monthly activity-days from the later data date:</div>`+pairBars(comp.months)+
+    `<div class="sd-note">A Bailey-Harris measure: an activity-day is one open activity planned to be under way on one workday. It is not Schedule Validator's compression formula, which isn't published, so the numbers won't match.</div>`;}
+/* Progress curve: actual % complete in each update against the plan in the initial schedule (or the earliest update) */
+function plannedPct(P,d){let tot=0,done=0;Object.values(P.tasks).forEach(r=>{if(!WORK.has(r.task_type))return;const t=+r.target_drtn_hr_cnt||0;if(!t)return;tot+=t;
+  const a=P.st(r),b=P.fin(r);if(!a||!b)return;if(b<=d)done+=t;else if(a<d){const span=Math.max(1,calDays(a,b)),gone=calDays(a,d);done+=t*Math.min(1,gone/span);}});return tot?Math.round(100*done/tot):null;}
+function progressCurve(j){
+  if(!j.S||j.S.length<2)return'<div class="bh-caption" style="padding:20px 0">Load two or more updates.</div>';
+  const P=initialOf(j)||j.S[0];const pts=j.S.map(s=>({label:fmt(s.dd).slice(0,5),act:pctComplete(s),plan:plannedPct(P,s.dd)}));
+  const W=1200,H=260,L=40,R=12,T=12,B=30,xs=i=>L+(pts.length===1?(W-L-R)/2:i*(W-L-R)/(pts.length-1)),ys=v=>T+(H-T-B)*(1-v/100);
+  let g="";for(let v=0;v<=100;v+=25)g+=`<line x1="${L}" x2="${W-R}" y1="${ys(v)}" y2="${ys(v)}" stroke="#e8e6e7"/><text x="${L-6}" y="${ys(v)+4}" font-size="10" text-anchor="end" fill="#484b4d">${v}%</text>`;
+  const path=k=>pts.map((p,i)=>p[k]==null?"":`${i&&pts[i-1][k]!=null?"L":"M"}${xs(i)},${ys(p[k])}`).join("");const step=Math.ceil(pts.length/14);
+  return`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${g}<path d="${path("plan")}" fill="none" stroke="#9a9799" stroke-width="2" stroke-dasharray="5 4"/><path d="${path("act")}" fill="none" stroke="#211e1e" stroke-width="2"/>${pts.map((p,i)=>`<circle cx="${xs(i)}" cy="${ys(p.act??0)}" r="3" fill="#211e1e"><title>${p.label}: actual ${p.act}% · planned ${p.plan}%</title></circle>${i%step===0?`<text x="${xs(i)}" y="${H-8}" font-size="10" text-anchor="middle" fill="#484b4d">${esc(p.label)}</text>`:""}`).join("")}</svg>
+  <div class="sd-legend"><span style="--c:#211e1e">Actual % complete (duration-weighted)</span><span style="--c:#9a9799">Planned, from ${esc(P.code)} (${fmt(P.dd)})</span></div>`;}
+/* Print and Excel export of the view on screen */
+function viewTitle(){const p=document.querySelector("[data-panel]:not([hidden])");const tab=document.querySelector(`.sd-tab[data-view="${VIEW}"]`);return{p,name:(tab?tab.textContent.replace(/\d+$/,"").trim():VIEW)};}
+async function exportExcel(){
+  const {p,name}=viewTitle();if(!p)return;
+  if(typeof XLSX==="undefined"){await new Promise((ok,bad)=>{const sc=document.createElement("script");sc.src="xlsx.full.min.js";sc.onload=ok;sc.onerror=()=>bad(new Error("Excel library didn't load"));document.head.appendChild(sc);}).catch(e=>{alertBox(e.message);});if(typeof XLSX==="undefined")return;}
+  const wb=XLSX.utils.book_new(),used=new Set();
+  p.querySelectorAll("table").forEach((tb,i)=>{if(!tb.rows.length)return;
+    const clone=tb.cloneNode(true);clone.querySelectorAll("[hidden]").forEach(x=>x.removeAttribute("hidden"));
+    const h=tb.closest(".sd-section,.bh-panel,section");let title=(h&&h.querySelector("h2")?h.querySelector("h2").textContent:"")||name;
+    title=title.split(" · ")[0].replace(/\s*\(\d[^)]*\)\s*$/,"");
+    title=title.replace(/[\\\/\?\*\[\]:]/g," ").replace(/\s+/g," ").trim().slice(0,28)||("Table "+(i+1));let t2=title,k=2;while(used.has(t2))t2=title.slice(0,25)+" "+k++;used.add(t2);
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.table_to_sheet(clone,{raw:true}),t2);});
+  if(!wb.SheetNames.length)return alertBox("Nothing to export on this view.");
+  XLSX.writeFile(wb,`${(CUR||"Schedule Desk").replace(/[^\w\- ]+/g,"").trim()} - ${name} - ${new Date().toISOString().slice(0,10)}.xlsx`);}
+function alertBox(msg){const el=$("files");if(el)el.insertAdjacentHTML("afterbegin",`<span class="bh-chip is-bad">${esc(msg)}</span>`);}
+function printView(){const {name}=viewTitle();$("printhead").textContent=`Bailey-Harris Schedule Desk · ${VIEW==="portfolio"||VIEW==="about"?"All jobs":CUR} · ${name} · printed ${fmt(new Date().toISOString().slice(0,10))}`;
+  const open=[...document.querySelectorAll("[data-panel]:not([hidden]) .sd-items[hidden]")];open.forEach(x=>x.removeAttribute("hidden"));
+  window.print();open.forEach(x=>x.setAttribute("hidden",""));}
+
 /* ===================== views + loading ===================== */
 let VIEW="portfolio";
-function heroStat(label,v,band,sub,suffix=""){return`<div class="h-stat ${v==null?"":BANDS[band](v)}"><span class="bh-label">${label}</span><b>${v==null?"—":(band==="slip"?sgn(v):v)+suffix}</b><small>${sub}</small></div>`;}
+function heroStat(label,v,band,sub,suffix="",sv=""){return`<div class="h-stat ${v==null?"":BANDS[band](v)}"><span class="bh-label">${label}</span><b>${v==null?"—":(band==="slip"?sgn(v):v)+suffix}</b><small>${sub}</small>${sv?`<span class="h-sv">${sv}</span>`:""}</div>`;}
+/* Schedule Validator figures, pasted from SV's Schedules page (Ctrl+A, Ctrl+C) and kept per job in sv.json. Shown under the
+   header cards for comparison: SV Score under BH Quality and SPS under BH Performance (different measures, same role),
+   SV's finish slip and execution under ours (same rule, so they should agree). */
+function parseSV(text){
+  const t=String(text||"").replace(/\s+/g," "),out={},num=x=>x==null||/N\/A/i.test(x)?null:+x.replace("+",""),iso=d=>d.slice(6)+"-"+d.slice(0,2)+"-"+d.slice(3,5);
+  const re=/(\d\d\/\d\d\/\d{4}) (?:(\d{1,3}|N\/A) )?((?:(?!\d\d\/\d\d\/\d{4}).)+?) (\d\d\/\d\d\/\d{4}) (?:[^\d+\-NI ]+ )?(\d{1,3}) ([+-]?\d+|N\/A) ([+-]?\d+|N\/A) (\d{1,3}|N\/A) (\d{1,3}|N\/A)/g;let m;
+  while((m=re.exec(t))){out[iso(m[1])]={sps:num(m[2]),desc:m[3].trim(),finish:iso(m[4]),svScore:num(m[5]),finishSlip:num(m[6]),cpSlip:num(m[7]),exec:num(m[8]),change:num(m[9])};}
+  const ri=/(\d\d\/\d\d\/\d{4}) ((?:(?!\d\d\/\d\d\/\d{4}).)+?) (\d\d\/\d\d\/\d{4}) (?:[^\d ]+ )?(\d{1,3}) (?:[^\d ]+ )?Initial Schedule/g;
+  while((m=ri.exec(t))){const k=iso(m[1]);if(!out[k])out[k]={sps:null,desc:m[2].trim(),finish:iso(m[3]),svScore:num(m[4]),finishSlip:null,cpSlip:null,exec:null,change:null,initial:true};}
+  return out;}
+function svFor(j,r){return j&&j.sv&&r?j.sv.rows[r.dd]||null:null;}
+function svLine(label,svv,ours,isSlip){if(svv==null)return`${label} <b>N/A</b>`;const shown=isSlip?sgn(svv):svv;
+  if(ours===undefined)return`${label} <b>${shown}</b>`;return`${label} <b>${shown}</b>${ours==null?"":ours===svv?" · same":" · differs"}`;}
 function renderHero(){setTimeout(fitHero,0);
   const names=Object.keys(JOBS);
   if(!names.length){$("h-eyebrow").textContent="Schedule Desk";$("h-t1").textContent="Schedule";$("h-t2").textContent="health";
@@ -1000,14 +1215,18 @@ function renderHero(){setTimeout(fitHero,0);
     $("h-eyebrow").textContent="Schedule Desk · Portfolio";const nd=lat.length,ne=names.length-nd;
     $("h-t1").textContent=nd+" job"+(nd===1?"":"s");$("h-t2").textContent="with schedules";
     $("sub").textContent=names.reduce((a,n)=>a+JOBS[n].rows.length,0)+" schedule updates"+(ne?` · ${ne} job${ne===1?"":"s"} waiting for a first upload`:"")+". Scores are averages of each job's latest update.";
-    $("h-stats").innerHTML=heroStat("BH Quality",avg(lat.map(r=>r.quality)),"quality","Average")+heroStat("BH Performance",avg(lat.map(r=>r.perf)),"perf","Average")+
-      heroStat("Execution",avg(lat.map(r=>r.exec)),"exec","Average")+heroStat("Finish slip",avg(lat.map(r=>r.finishSlip)),"slip","Average, days");return;}
+    const svs=names.map(n=>svFor(JOBS[n],latest(JOBS[n]))).filter(Boolean),sva=k=>{const v=avg(svs.map(x=>x[k]));return v==null?"":`SV average <b>${k==="finishSlip"?sgn(v):v}</b> · ${svs.length} job${svs.length===1?"":"s"}`;};
+    $("h-stats").innerHTML=heroStat("BH Quality",avg(lat.map(r=>r.quality)),"quality","Average","",svs.length?sva("svScore").replace("SV average","SV Score avg"):"")+heroStat("BH Performance",avg(lat.map(r=>r.perf)),"perf","Average","",svs.length?sva("sps").replace("SV average","SPS avg"):"")+
+      heroStat("Execution",avg(lat.map(r=>r.exec)),"exec","Average","",svs.length?sva("exec"):"")+heroStat("Finish slip",avg(lat.map(r=>r.finishSlip)),"slip","Average, days","",svs.length?sva("finishSlip"):"");return;}
   const j=JOBS[CUR],L=latest(j),parts=CUR.split(" "),code=/^\d/.test(parts[0])?parts.shift():"";
   $("h-eyebrow").textContent="Schedule Desk"+(code?" · "+code:"");$("h-t1").textContent=parts.slice(0,1).join(" ")||CUR;$("h-t2").textContent=parts.slice(1).join(" ");
   const team=pmTeam(procoreFor(CUR)).map(t=>t.name);
   $("sub").textContent=(L?`Update ${fmt(L.dd)} · forecast finish ${fmt(L.finish)} · ${L.complete??"—"}% complete · ${j.rows.length} update${j.rows.length>1?"s":""} loaded`:"")+(team.length?` · PM team: ${team.join(", ")}`:"");
-  $("h-stats").innerHTML=heroStat("BH Quality",L&&L.quality,"quality",L&&L.dcmaOf!=null?L.dcmaPassed+" of "+L.dcmaOf+" DCMA passed":"Latest")+heroStat("BH Performance",L&&L.perf,"perf","Latest")+
-    heroStat("Finish slip",L&&L.finishSlip,"slip","Days, this update")+heroStat("Execution",L&&L.exec,"exec","Latest");}
+  const sv=svFor(j,L);
+  $("h-stats").innerHTML=heroStat("BH Quality",L&&L.quality,"quality",L&&L.dcmaOf!=null?L.dcmaPassed+" of "+L.dcmaOf+" DCMA passed":"Latest","",sv?svLine("SV Score",sv.svScore):"")+
+    heroStat("BH Performance",L&&L.perf,"perf","Latest","",sv?svLine("SPS",sv.sps):"")+
+    heroStat("Finish slip",L&&L.finishSlip,"slip","Days, this update","",sv?svLine("SV",sv.finishSlip,L.finishSlip,true):"")+
+    heroStat("Execution",L&&L.exec,"exec","Latest","",sv?svLine("SV",sv.exec,L.exec):"");}
 function fitHero(){const g=document.querySelector(".greet");g.classList.toggle("is-long",(g.textContent||"").length>26);}
 function show(v){VIEW=v;renderHero();document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==v);
   document.querySelectorAll(".sd-tab[data-view]").forEach(a=>{if(a.dataset.view===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
@@ -1063,6 +1282,14 @@ $("jobname").addEventListener("blur",()=>setTimeout(()=>{if(document.activeEleme
   const t=$("jobname").value.trim();if(t&&t!==CUR)openJob(t);else $("jobname").value=CUR||"";},120)); // typing a job then clicking Updates goes to that job
 $("jobcaret").onmousedown=e=>{e.preventDefault();if($("jobmenu").hidden){$("jobname").focus();}else closeJobMenu();};
 
+$("printv").onclick=printView;$("xlsv").onclick=()=>exportExcel();
+$("svopen").onclick=()=>{const p=$("svpanel");p.hidden=!p.hidden;$("svjob").textContent=CUR||"this job";$("svmsg").textContent="";$("svtext").value="";if(!p.hidden)$("svtext").focus();};
+$("svcancel").onclick=()=>{$("svpanel").hidden=true;};
+$("svtext").oninput=()=>{const r=parseSV($("svtext").value),k=Object.keys(r).sort();$("svmsg").textContent=k.length?`${k.length} update${k.length===1?"":"s"} found, ${fmt(k[0])} to ${fmt(k[k.length-1])}`:"No Schedule Validator rows found yet";};
+$("svsave").onclick=async()=>{const j=JOBS[CUR];if(!j)return;const r=parseSV($("svtext").value),n=Object.keys(r).length;if(!n){$("svmsg").textContent="Nothing to save: no Schedule Validator rows found in what was pasted";return;}
+  j.sv={rows:{...((j.sv&&j.sv.rows)||{}),...r},by:STORE_ME||"",at:new Date().toISOString()};save();render();
+  const okSaved=SP.isOn()?await SP.saveSV(CUR):false;
+  $("svmsg").textContent=`${n} update${n===1?"":"s"} saved`+(SP.isOn()?(okSaved?" to SharePoint":" in this browser only"):" in this browser only (not connected)");setTimeout(()=>{$("svpanel").hidden=true;},1500);};
 $("export").onclick=()=>{const o={};Object.entries(JOBS).forEach(([k,j])=>o[k]=j.rows);const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({generated:new Date().toISOString(),jobs:o},null,2)],{type:"application/json"}));a.download="schedule-desk-metrics.json";a.click();};
 const main=$("main");
 main.addEventListener("dragover",e=>{e.preventDefault();main.classList.add("is-over");});
