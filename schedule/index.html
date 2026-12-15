@@ -540,7 +540,9 @@ function execution(c,p){
     const u=c.byCode[r.task_code];
     const row={id:r.task_code,name:r.task_name,cls:cls(p,r),sA:ds(r.act_start_date||r.early_start_date),sB:u?ds(u.act_start_date||u.early_start_date):null,
       fA:ds(r.early_end_date),fB:u?ds(u.act_end_date||u.early_end_date):null,tf:p.tf(r)!==null?Math.round(p.tf(r)):null,status:u?STATUS[u.status_code]:"Deleted"};
-    if(r.status_code==="TK_NotStart"&&W(ds(r.early_start_date)))st.push({...row,ok:!!(u&&u.act_start_date)});
+    // planned start: not started with its planned start in the window, or already started ON the earlier data date with its
+    // remaining planned start in the window (SV counts these; 14 Dec 2026: WSCC 29/29, Comer 26/29 exact)
+    if(W(ds(r.early_start_date))&&(r.status_code==="TK_NotStart"||(r.status_code==="TK_Active"&&ds(r.act_start_date)===lo)))st.push({...row,ok:!!(u&&u.act_start_date)});
     if(W(ds(r.early_end_date)))fi.push({...row,ok:!!(u&&c.done(u))});});
   const sum=a=>{const o={all:[a.length,a.filter(x=>x.ok).length]};["Critical","Near critical","Non-critical"].forEach(k=>{const b=a.filter(x=>x.cls===k);o[k]=[b.length,b.filter(x=>x.ok).length];});return o;};
   const tot=st.length+fi.length,ok=st.filter(x=>x.ok).length+fi.filter(x=>x.ok).length;
@@ -651,8 +653,9 @@ function cpSlipSV(c,p){
   if(!C.length)return null;
   const sl=r=>calDays(c.fin(c.byCode[r.task_code]),p.fin(r));
   const C2=C.filter(r=>c.byCode[r.task_code].driving_path_flag==="Y");
-  if(C2.length){const r=C2.slice().sort((a,b)=>p.fin(a)<p.fin(b)?-1:p.fin(a)>p.fin(b)?1:0)[0];return sl(r);}
-  return Math.min(...C.map(sl));}
+  // Worst slip among those still driving (else among all). Matches SV on 29/29 WSCC and 29/29 Comer pairs (14 Dec 2026);
+  // the earlier "earliest planned finish" tie-break missed WSCC 11/18/2026 (two driving activities, SV took the worse).
+  return Math.min(...(C2.length?C2:C).map(sl));}
 function metricsFor(s,prev,checks){
   const x=prev?execution(s,prev):null,dc=checks.filter(c=>c.dcma&&c.pass!==null),g=gaoAssess(checks),get=k=>(checks.find(c=>c.key===k)||{}).value;
   const m={file:s.file,code:s.code,dd:s.dd,finish:s.finish,complete:pctComplete(s),
