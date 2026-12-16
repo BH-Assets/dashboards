@@ -37,6 +37,8 @@
 .sd-pg .sd-shellmain .endband .wrap{max-width:none}
 .sd-pg .sd-side-job{display:none!important} /* job name is in the header; no menu heading (Tiffany, 16 Dec) */
 .sd-pg .bh-side-item.is-off{opacity:.4;pointer-events:none}
+.sd-rk-tiles{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))!important}.sd-rk-tiles .sd-tile b{font-size:26px;white-space:nowrap}
+.sd-rk-in{width:72px;min-height:34px;text-align:right;padding:4px 8px}.sd-rk-act{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
 /* summary band, no photo */
 .sd-sum{background:#fff;border-bottom:1px solid var(--line)}
 .sd-sum-row{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;flex-wrap:wrap;padding-top:22px!important;padding-bottom:22px!important}
@@ -254,6 +256,7 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
   <a class="bh-side-item sd-tab sd-jobview" href="#execution" data-view="execution" data-icon="pulse" title="Execution" data-name="Execution">Execution</a>
   <a class="bh-side-item sd-tab sd-jobview" href="#compare" data-view="compare" data-icon="compare" title="Compare updates" data-name="Compare updates">Compare updates</a>
   <a class="bh-side-item sd-tab sd-jobview" href="#paths" data-view="paths" data-icon="path" title="Paths" data-name="Paths">Paths</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#risk" data-view="risk" data-icon="alert" title="Risk simulation" data-name="Risk simulation">Risk simulation</a>
   <a class="bh-side-item sd-tab sd-jobview" href="#milestones" data-view="milestones" data-icon="milestone" title="Milestones" data-name="Milestones">Milestones</a>
   <a class="bh-side-item sd-tab sd-jobview" href="#lookahead" data-view="lookahead" data-icon="calendar" title="Activity lookahead" data-name="Activity lookahead">Lookahead</a>
   <a class="bh-side-item sd-tab sd-jobview" href="#activity" data-view="activity" data-icon="chart" title="Activity detail" data-name="Activity detail">Activities</a>
@@ -488,6 +491,11 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
           <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Technical trends</h2><span class="bh-caption">Check counts by update</span></div><div id="t-tech"></div></div>
         </div>
         <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Critical path by update</h2></div><div class="bh-table-wrap"><table class="bh-table" id="t-cptab"></table></div></div>
+      </section>
+
+      <section data-panel="risk" hidden>
+        <div class="sd-cmpbar" id="rk-pick"></div>
+        <div id="rk-body"></div>
       </section>
 
       <section data-panel="lookahead" hidden>
@@ -978,8 +986,8 @@ function metricsFor(s,prev,checks){
 const STORE="bh-schedule-desk-v4";
 let JOBS={};            // name -> {rows:[metrics], S:[schedules] (this session only), V:[checks]}
 let CUR=null,qSel=1e9,xSel=1e9,CUR_BUILD=null; // 1e9 = open on the latest update
-function save(){try{const o={};Object.entries(JOBS).forEach(([k,j])=>o[k]={rows:j.rows,tags:j.tags||{},tagMeta:j.tagMeta||{},sv:j.sv||null,mustFinish:j.mustFinish||null});localStorage.setItem(STORE,JSON.stringify(o));}catch(e){}}
-function restore(){try{const o=JSON.parse(localStorage.getItem(STORE)||"{}");Object.entries(o).forEach(([k,j])=>JOBS[k]={rows:j.rows||[],S:[],V:[],tags:j.tags||{},tagMeta:j.tagMeta||{},sv:j.sv||null,mustFinish:j.mustFinish||null});}catch(e){}}
+function save(){try{const o={};Object.entries(JOBS).forEach(([k,j])=>o[k]={rows:j.rows,tags:j.tags||{},tagMeta:j.tagMeta||{},sv:j.sv||null,mustFinish:j.mustFinish||null,riskRanges:j.riskRanges||null});localStorage.setItem(STORE,JSON.stringify(o));}catch(e){}}
+function restore(){try{const o=JSON.parse(localStorage.getItem(STORE)||"{}");Object.entries(o).forEach(([k,j])=>JOBS[k]={rows:j.rows||[],S:[],V:[],tags:j.tags||{},tagMeta:j.tagMeta||{},sv:j.sv||null,mustFinish:j.mustFinish||null,riskRanges:j.riskRanges||null});}catch(e){}}
 /* Tags. Anyone can tag an update in the Schedules table:
    "Initial schedule": the first approved schedule. One per job; tagging another moves the tag.
    "Baseline": an approved re-baseline. Any number.
@@ -1053,7 +1061,7 @@ function render(){
   {const fb=$("files").querySelector(".sd-forget");if(fb)fb.onclick=()=>{delete JOBS[CUR];CUR=null;save();render();};}
   {const BL=j.S.length?baseList(j):j.rows.filter(r=>r.tag);
    $("basesum").innerHTML=BL.length?BL.map(b=>`<span style="white-space:nowrap;margin-right:14px">${fmt(b.dd)} <span class="bh-caption">${TAG_NAME[b.tag||tagOf(j,b)]}</span></span>`).join(""):'<span class="bh-caption">None tagged. Tag them in Schedules.</span>';}
-  renderHero();renderPortfolio(names);renderDashboard(j);renderSchedules(j);renderQuality(j);renderGao(j);renderExec(j);renderCompare(j);renderPaths(j);renderTrends(j);try{renderLookahead(j);renderActDetail(j);}catch(e){console.error(e);}renderMilestones(j);renderAbout();syncChrome();}
+  renderHero();renderPortfolio(names);renderDashboard(j);renderSchedules(j);renderQuality(j);renderGao(j);renderExec(j);renderCompare(j);renderPaths(j);renderTrends(j);try{renderLookahead(j);renderActDetail(j);renderRisk(j);}catch(e){console.error(e);}renderMilestones(j);renderAbout();syncChrome();}
 
 function renderPortfolio(names){try{renderAttention(names);}catch(e){}
   const lat=names.map(n=>({name:n,r:latest(JOBS[n]),rows:JOBS[n].rows})).filter(x=>x.r);
@@ -1264,7 +1272,7 @@ const SP=(()=>{
       if(tg.ok){const it=await json(tg);etags[k.name]=it.eTag;const c=await G(`/drives/${driveId}/items/${it.id}/content`);tags=c.ok?await json(c):null;}
       const name=(m&&m.job)||(tags&&tags.job)||k.name;
       const j=JOBS[name]||(JOBS[name]={rows:[],S:[],V:[]});
-      j.remote=k.name;if(tags){j.tags=tags.tags||{};j.tagMeta=tags.meta||{};j.sharedTags=true;if(tags.mustFinish!==undefined)j.mustFinish=tags.mustFinish||null;}
+      j.remote=k.name;if(tags){j.tags=tags.tags||{};j.tagMeta=tags.meta||{};j.sharedTags=true;if(tags.mustFinish!==undefined)j.mustFinish=tags.mustFinish||null;if(tags.riskRanges!==undefined)j.riskRanges=tags.riskRanges||null;}
       if(svj&&svj.rows)j.sv={rows:svj.rows,by:svj.by||"",at:svj.updated||""};
       if(force){j.S=[];j.V=[];j.fetched=false;}
       if(m&&Array.isArray(m.rows)&&!j.S.length)j.rows=m.rows;else if(j.S.length)rebuild(name);
@@ -1306,7 +1314,7 @@ const SP=(()=>{
     api.canWrite=true;status(`${n} file${n>1?"s":""} saved to SharePoint · ${LIBRARY}/${folderOf(name)}`,"is-on",{label:"Refresh",go:()=>api.refresh(true)});};
   api.saveTags=async function(name,retry){
     const j=JOBS[name];if(!ok||!j)return;const fol=folderOf(name);j.remote=fol;
-    const body=new Blob([JSON.stringify({job:name,tags:j.tags||{},meta:j.tagMeta||{},mustFinish:j.mustFinish||null,updated:new Date().toISOString(),by:STORE_ME},null,1)],{type:"application/json"});
+    const body=new Blob([JSON.stringify({job:name,tags:j.tags||{},meta:j.tagMeta||{},mustFinish:j.mustFinish||null,riskRanges:j.riskRanges||null,updated:new Date().toISOString(),by:STORE_ME},null,1)],{type:"application/json"});
     const r=await put(path(name,"tags.json"),body,"application/json",etags[fol]);
     if(r.status===412&&!retry){ // someone else saved tags since this page read them: take theirs, keep the newer of each, try once more
       const mine={...(j.tags||{})},mineMeta={...(j.tagMeta||{})};
@@ -1538,6 +1546,166 @@ function renderTrends(j){
 let LA={upd:null,weeks:3},AD={upd:null};
 function pickUpd(j,cur){const S=j.S;return S.find(s=>s.file===cur)||S[S.length-1];}
 function updSelect(id,j,cur){return`<label><span class="bh-label">Update</span><select class="bh-select" id="${id}">${j.S.map(x=>`<option value="${esc(x.file)}" ${x.file===cur?"selected":""}>${fmt(x.dd)} · ${esc(x.code)}</option>`).join("")}</select></label>`;}
+/* ===================== Risk simulation (16 Dec 2026) =====================
+   Monte Carlo on the latest update: every open activity's remaining duration is drawn from a triangular range
+   (low / likely / high, as % of its remaining duration) set by its trade, then the network is re-scheduled forward
+   from the data date: FS/SS/FF/SF links with lags, each activity on its own P6 calendar, start-no-earlier and
+   start-on constraints kept, work under way continuing from the data date. Level-of-effort and WBS summaries are
+   left out. Day-level dates (no hours). Seeded, so the same file and ranges always give the same answer. */
+/* Defaults 85/100/115 for every trade, set by back-testing (16 Dec 2026): centred like this, the actual finish of McKee, Maxwell AFB
+   and Comer Hall landed at the simulated P50 about as often above as below. Wider or later-leaning ranges put it near P0. */
+const RISK_TRADES=[ // key, label, words in the activity or WBS name, default low / likely / high, % of remaining duration
+  ["proc","Procurement and submittals",/\b(FAB|DELIVER|SUBMIT|SUBMITTAL|PROCURE|ORDER|LEAD ?TIME|SHOP DRAW|APPROV)/,85,100,115],
+  ["site","Sitework and utilities",/\b(SITE|GRAD|EXCAVAT|PAVING|PAVE|ASPHALT|UTILIT|STORM|SEWER|WATER LINE|CURB|LANDSCAP|HYDROSEED|EROSION|CLEAR|FENCE|RETAINING|POND|DEMO)/,85,100,115],
+  ["struct","Concrete and structure",/\b(CONC|FOOTING|FOUNDATION|SLAB|POUR|REBAR|STEEL|ERECT|DECK|JOIST|MASONRY|CMU|BLOCK|STRUCT|PIER|PILE)/,85,100,115],
+  ["env","Roof and envelope",/\b(ROOF|SKIN|EIFS|WINDOW|STOREFRONT|GLAZ|GLASS|CURTAIN|WATERPROOF|SHEATH|WRAP|SIDING|METAL PANEL|EXTERIOR|COPING|FLASHING|CAULK)/,85,100,115],
+  ["mep","Mechanical, electrical and plumbing",/\b(HVAC|PLUMB|ELECTR|MECH|SPRINKLER|FIRE ALARM|F\/A|FP\b|DUCT|PIPING|ROUGH|CONTROLS|CHILLER|BOILER|GENERATOR|SWITCHGEAR|LIGHTING|M\/E\/P|MEP|POWER)/,85,100,115],
+  ["fin","Interior finishes",/\b(DRYWALL|GYP|PAINT|CEILING|FLOOR|CARPET|TILE|CASEWORK|MILLWORK|DOOR|HARDWARE|TRIM|FRAMING|ACCESSOR|SIGNAGE|FINISH|SEALED CONC|INTERIOR)/,85,100,115],
+  ["close","Inspections, testing and closeout",/\b(INSPECT|PUNCH|CLEAN|COMMISSION|TEST|BALANCE|TURNOVER|CERTIFICATE|OCCUPANCY|CLOSE ?OUT|WALK|QC\b|ACCEPTANCE)/,85,100,115],
+  ["other","Everything else",/.^/,85,100,115]];
+function riskTradeOf(r,s){const t=((r.task_name||"")+" "+((s.wbs[r.wbs_id]||{}).wbs_name||"")).toUpperCase();
+  for(const k of RISK_TRADES)if(k[2].test(t))return k[0];return"other";}
+function riskRand(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+function riskTri(u,a,m,b){if(b<=a)return m;const f=(m-a)/(b-a);return u<f?a+Math.sqrt(u*(b-a)*(m-a)):b-Math.sqrt((1-u)*(b-a)*(b-m));}
+const RSERIAL=d=>Math.round((Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))-SERIAL0)/864e5);
+const RDATE=n=>new Date(SERIAL0+n*864e5).toISOString().slice(0,10);
+function riskModel(s){
+  const D0=RSERIAL(s.dd),LO=D0-3700,HI=D0+5500,cals={};
+  const calOf=id=>{const k=s.calRaw[id]?id:s.projCal;if(cals[k])return cals[k];const raw=s.calRaw[k];
+    const on=new Uint8Array(HI-LO),idx=new Int32Array(HI-LO),list=[];
+    for(let d=LO;d<HI;d++){const ex=raw&&raw.exc[d];const w=raw?(ex===undefined?raw.wk[new Date(SERIAL0+d*864e5).getUTCDay()+1]:ex):[1,2,3,4,5].includes(new Date(SERIAL0+d*864e5).getUTCDay());
+      if(w){on[d-LO]=1;list.push(d);}idx[d-LO]=list.length-(w?1:0);} // idx: position of this or the next working day
+    return cals[k]={on,idx,list,next:d=>{d=Math.max(LO,Math.min(HI-1,d));return list[Math.min(list.length-1,idx[d-LO])];},
+      add:(d,n)=>{d=Math.max(LO,Math.min(HI-1,d));const i=idx[d-LO]+n;return list[Math.max(0,Math.min(list.length-1,i))];},
+      prev:d=>{d=Math.max(LO,Math.min(HI-1,d));let i=idx[d-LO];if(!on[d-LO])i--;return list[Math.max(0,i)];}};};
+  const T=Object.values(s.tasks).filter(r=>!EX.has(r.task_type)),node={},N=[];
+  T.forEach(r=>{const done=s.done(r),ms=MS.has(r.task_type),hpd=s.hpd(r),cal=calOf(r.clndr_id);
+    const rem=done?0:ms?0:Math.max(0,Math.round((+r.remain_drtn_hr_cnt||0)/hpd));
+    const n={r,id:r.task_id,done,ms,fm:r.task_type==="TT_FinMile",cal,rem,active:r.status_code==="TK_Active",trade:riskTradeOf(r,s),
+      as:r.act_start_date?RSERIAL(r.act_start_date):null,ae:r.act_end_date?RSERIAL(r.act_end_date):null,preds:[],succs:[],
+      cs:null};
+    const ct=r.cstr_type,cd=r.cstr_date;if(cd&&!done&&(ct==="CS_MSOA"||ct==="CS_MSO"||ct==="CS_MANDSTART"))n.cs=RSERIAL(cd);
+    if(cd&&!done&&(ct==="CS_MEO"||ct==="CS_MEOA"||ct==="CS_MANDFIN"))n.cf=RSERIAL(cd);
+    node[r.task_id]=n;if(!done)N.push(n);});
+  s.rels.forEach(q=>{const a=node[q.pred_task_id],b=node[q.task_id];if(!a||!b||b.done)return;
+    const L=Math.round((+q.lag_hr_cnt||0)/s.hpd(b.r));const e={a,b,t:q.pred_type,L};b.preds.push(e);if(!a.done)a.succs.push(e);});
+  // topological order of open activities
+  const indeg=new Map(N.map(n=>[n,n.preds.filter(e=>!e.a.done).length])),Q=N.filter(n=>!indeg.get(n)),order=[];
+  while(Q.length){const n=Q.shift();order.push(n);n.succs.forEach(e=>{const k=indeg.get(e.b)-1;indeg.set(e.b,k);if(!k)Q.push(e.b);});}
+  const loops=N.length-order.length;if(loops)N.forEach(n=>{if(!order.includes(n))order.push(n);});
+  const start0=Object.values(node).map(n=>n.as).filter(x=>x!=null).sort((a,b)=>a-b)[0]??D0;
+  return{s,D0,node,N,order,loops,start0,calOf};}
+/* one pass: dur(n) gives the remaining workdays for an open activity. Times are workday serials; a start is the
+   morning of its day, a finish the evening. Returns the project finish and the driving chain into it. */
+function riskPass(M,dur){
+  const D0=M.D0;let fin=-1e9,last=null;
+  for(const n of M.order){const c=n.cal,d=dur(n);let es=n.active?c.next(D0):c.next(D0),drv=null,efMin=-1e9,efDrv=null;
+    if(n.cs!=null&&!n.active){const v=c.next(n.cs);if(v>es){es=v;drv="cstr";}}
+    for(const e of n.preds){const a=e.a;if(a.done)continue;
+      if(e.t==="PR_FS"){let v=a.msStart?c.next(a.f):c.next(a.f+1);if(e.L)v=c.add(v,e.L);if(n.active?false:v>es){es=v;drv=a;}else if(n.active&&v>es&&a.f>=D0){es=v;drv=a;}}
+      else if(e.t==="PR_SS"){if(n.active)continue;let v=c.next(a.active&&a.as!=null?a.as:a.s);if(e.L)v=c.add(v,e.L);if(v>es){es=v;drv=a;}}
+      else if(e.t==="PR_FF"){let v=c.prev(a.f);if(e.L)v=c.add(v,e.L);if(v>efMin){efMin=v;efDrv=a;}}
+      else if(e.t==="PR_SF"){let v=c.prev(a.active&&a.as!=null?a.as:a.s);if(e.L)v=c.add(v,e.L);if(v>efMin){efMin=v;efDrv=a;}}}
+    let ef;if(n.ms){ef=es;n.msStart=!n.fm;if(n.fm){ // a finish milestone sits at the end of the day its driver finished
+        let v=-1e9,dv=null;for(const e of n.preds){if(e.a.done)continue;const t=e.t==="PR_FS"||e.t==="PR_FF"?(e.L?c.add(c.prev(e.a.f),e.L):e.a.f):e.a.s;if(t>v){v=t;dv=e.a;}}
+        if(v>-1e9){ef=Math.max(c.prev(v),c.prev(D0));es=ef;drv=dv;}else{ef=c.prev(es);es=ef;}}}
+    else{ef=d>0?c.add(es,d-1):c.prev(es);if(efMin>ef){ef=efMin;es=d>0?c.add(ef,-(d-1)):ef;drv=efDrv;}}
+    if(n.cf!=null){const v=c.prev(n.cf);if(v>ef){if(!n.ms&&d>0)es=c.add(v,-(d-1));else es=v;ef=v;drv="cstr";}}
+    n.s=es;n.f=ef;n.drv=drv;if(ef>fin||(ef===fin&&n.fm)){fin=ef;last=n;}}
+  const chain=[];for(let x=last,g=0;x&&x.drv&&typeof x.drv==="object"&&g<5000;x=x.drv,g++)chain.push(x);if(last&&!chain.includes(last))chain.unshift(last);
+  return{fin,last,chain};}
+function riskNorm(rng){let u=0,v=0;while(!u)u=rng();while(!v)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function riskPhi(z){const t=1/(1+0.3275911*Math.abs(z)/Math.SQRT2),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-z*z/2);return z>=0?(1+y)/2:(1-y)/2;}
+function riskRun(s,opt){
+  opt=opt||{};const M=riskModel(s),it=opt.iterations||2000,rng=riskRand(opt.seed||20261216),R=opt.ranges||{};
+  const range=k=>{const d=RISK_TRADES.find(t=>t[0]===k)||RISK_TRADES[RISK_TRADES.length-1];const o=R[k]||{};return[(o.lo??d[3])/100,(o.ml??d[4])/100,(o.hi??d[5])/100];};
+  const base=riskPass(M,n=>n.rem);
+  const crit=new Map(),add=new Map(),fins=new Float64Array(it);
+  const rho=Math.max(0,Math.min(0.95,opt.rho??0.5)),ra=Math.sqrt(rho),rb=Math.sqrt(1-rho);
+  for(let i=0;i<it;i++){const smp=new Map(),zt={};RISK_TRADES.forEach(t=>zt[t[0]]=riskNorm(rng)); // one shared draw per trade per run: trades run late together
+    const p=riskPass(M,n=>{if(!n.rem)return 0;const [a,m,b]=range(n.trade);const u=riskPhi(ra*zt[n.trade]+rb*riskNorm(rng));
+      const v=Math.max(1,Math.round(n.rem*riskTri(u,a,m,b)));smp.set(n,v);return v;});
+    fins[i]=p.fin;p.chain.forEach(n=>{crit.set(n,(crit.get(n)||0)+1);const ex=(smp.get(n)||n.rem)-n.rem;if(ex>0)add.set(n,(add.get(n)||0)+ex);});}
+  const sorted=Array.from(fins).sort((a,b)=>a-b),q=p=>sorted[Math.min(it-1,Math.floor(p*it))];
+  const cur=RSERIAL(s.finish),dur0=Math.max(1,cur-M.start0),mf=opt.mustFinish?RSERIAL(opt.mustFinish):null;
+  const share=f=>sorted.filter(f).length/it;
+  const drivers=[...crit.entries()].map(([n,c])=>({code:n.r.task_code,name:n.r.task_name,trade:n.trade,crit:c/it,add:(add.get(n)||0)/it}))
+    .filter(d=>d.add>0).sort((a,b)=>b.crit*b.add-a.crit*a.add||b.crit-a.crit).slice(0,10);
+  return{model:M,iterations:it,rho,current:s.finish,baseFinish:RDATE(base.fin),baseOk:Math.abs(base.fin-cur),
+    p10:RDATE(q(.1)),p50:RDATE(q(.5)),p80:RDATE(q(.8)),p90:RDATE(q(.9)),onTime:share(f=>f<=cur),
+    mustFinish:opt.mustFinish||null,onMust:mf!=null?share(f=>f<=mf):null,
+    sig:share(f=>f-M.start0>1.10*dur0),cat:share(f=>f-M.start0>1.25*dur0),fins:sorted,drivers,
+    trades:RISK_TRADES.map(t=>({key:t[0],label:t[1],n:M.N.filter(n=>n.trade===t[0]&&n.rem>0).length,range:range(t[0]).map(x=>Math.round(x*100))}))};}
+
+/* Risk simulation view: runs when opened (cached per update and settings), ranges editable per job and shared
+   with the job's tags in SharePoint. */
+let RISK={upd:null,iters:2000,rho:50,cache:{}};
+/* BH track record (16 Dec 2026): on 86 updates of three finished jobs (McKee, Maxwell AFB, Comer Hall) with 30+ days to go,
+   actual remaining time ÷ P6's remaining time: P10 0.88, P20 0.91, P50 1.00, P80 1.07, P90 1.09; 58% finished on or before P6's date.
+   Add jobs here as they finish. */
+const RISK_TRACK={n:86,jobs:"McKee, Maxwell AFB and Comer Hall",q:{p10:0.879,p50:1.0,p90:1.089},onTime:0.58};
+function riskTrack(s){const rem=calDays(s.dd,s.finish);if(rem==null||rem<1)return null;const at=f=>addDays(s.dd,Math.round(rem*f));
+  return{p10:at(RISK_TRACK.q.p10),p50:at(RISK_TRACK.q.p50),p90:at(RISK_TRACK.q.p90),rem};}
+function riskOpts(j,s){return{iterations:RISK.iters,rho:RISK.rho/100,ranges:j.riskRanges||{},mustFinish:j.mustFinish||svMustFinish(s)||null};}
+function riskKey(j,s){return s.file+"|"+JSON.stringify(riskOpts(j,s));}
+function riskChart(R){
+  const f=R.fins,lo=f[0],hi=f[f.length-1],cur=RSERIAL(R.current),mf=R.mustFinish?RSERIAL(R.mustFinish):null;
+  const a=Math.min(lo,cur,mf??cur)-7,b=Math.max(hi,cur,mf??cur)+7,span=Math.max(14,b-a),bw=span>400?14:7,nb=Math.ceil(span/bw),bins=new Array(nb).fill(0);
+  f.forEach(x=>bins[Math.min(nb-1,Math.floor((x-a)/bw))]++);const mx=Math.max(...bins),W=900,H=260,L=44,Rr=16,T=26,B=40;
+  const X=d=>L+(W-L-Rr)*(d-a)/span,Y=c=>H-B-(H-T-B)*c/mx,bwp=Math.max(2,(W-L-Rr)/nb-2);
+  let g=bins.map((c,i)=>c?`<rect x="${X(a+i*bw)+1}" y="${Y(c)}" width="${bwp}" height="${H-B-Y(c)}" fill="#211e1e"><title>Week of ${fmt(RDATE(a+i*bw))}: ${c} of ${f.length} runs</title></rect>`:"").join("");
+  // cumulative line
+  let cum=0,pts=bins.map((c,i)=>{cum+=c;return`${X(a+(i+1)*bw)},${T+(H-T-B)*(1-cum/f.length)}`;}).join(" ");
+  g+=`<polyline points="${X(a)},${H-B} ${pts}" fill="none" stroke="#9a9799" stroke-width="2"/>`;
+  const mark=(d,lab,dash,col,row)=>`<line x1="${X(d)}" x2="${X(d)}" y1="${T-6}" y2="${H-B}" stroke="${col}" stroke-width="2" ${dash?'stroke-dasharray="5 4"':""}/><text x="${X(d)+4}" y="${T-10+row*12}" font-size="11" fill="${col}" font-weight="600">${esc(lab)}</text>`;
+  g+=mark(cur,"Current "+fmt(R.current),true,"#484b4d",0)+mark(RSERIAL(R.p50),"P50 "+fmt(R.p50),false,"#211e1e",1)+mark(RSERIAL(R.p80),"P80 "+fmt(R.p80),false,"#211e1e",2);
+  if(mf!=null)g+=mark(mf,"Must finish "+fmt(R.mustFinish),true,"#c4161c",3);
+  const ticks=[];for(let d=a+Math.ceil(span/16);d<=b-Math.ceil(span/16);d+=Math.ceil(span/8))ticks.push(`<text x="${X(d)}" y="${H-B+16}" font-size="10" text-anchor="middle" fill="#484b4d">${fmt(RDATE(d))}</text>`);
+  return`<svg viewBox="0 0 ${W} ${H+14}" width="100%" role="img" aria-label="Finish dates across ${f.length} simulated runs"><line x1="${L}" x2="${W-Rr}" y1="${H-B}" y2="${H-B}" stroke="#e8e6e7"/>${g}${ticks.join("")}
+    <text x="${L}" y="${H+10}" font-size="10" fill="#484b4d">Bars: runs finishing each ${bw===7?"week":"two weeks"}. Grey line: share finished by that date (0–100%).</text></svg>`;}
+function renderRisk(j,force){
+  const box=$("rk-body");if(!box)return;
+  if(!j||!j.S||!j.S.length){$("rk-pick").innerHTML="<div class='bh-caption'>Load this job's XER files to run the risk simulation.</div>";box.innerHTML="";return;}
+  const s=pickUpd(j,RISK.upd);RISK.upd=s.file;
+  $("rk-pick").innerHTML=updSelect("rkUpd",j,s.file)+
+    `<label><span class="bh-label">Runs</span><select class="bh-select" id="rkIt">${[1000,2000,5000].map(n=>`<option ${n===RISK.iters?"selected":""}>${n}</option>`).join("")}</select></label>`+
+    `<label><span class="bh-label">Trades move together</span><select class="bh-select" id="rkRho">${[[0,"Not at all"],[30,"A little (30%)"],[50,"Moderately (50%)"],[70,"Strongly (70%)"]].map(([v,l])=>`<option value="${v}" ${v===RISK.rho?"selected":""}>${l}</option>`).join("")}</select></label>`;
+  $("rkUpd").onchange=e=>{RISK.upd=e.target.value;renderRisk(j);};$("rkIt").onchange=e=>{RISK.iters=+e.target.value;renderRisk(j);};$("rkRho").onchange=e=>{RISK.rho=+e.target.value;renderRisk(j);};
+  if(VIEW!=="risk"&&!force)return;
+  const key=riskKey(j,s);let R=RISK.cache[key];
+  if(!R){box.innerHTML="<div class='bh-panel'><p class='bh-caption'>Running "+RISK.iters.toLocaleString()+" simulated schedules…</p></div>";
+    setTimeout(()=>{try{RISK.cache[key]=riskRun(s,riskOpts(j,s));}catch(e){box.innerHTML="<div class='bh-panel'><p>The simulation couldn't run on this file: "+esc(e.message)+"</p></div>";return;}renderRisk(j,true);},30);return;}
+  const pc=v=>v==null?"—":Math.round(100*v)+"%",late=d=>{const n=calDays(R.current,d);return n>0?`${n} days after the current finish`:n<0?`${-n} days before the current finish`:"on the current finish";};
+  const bad=v=>v>=0.5?"is-bad":v>=0.2?"is-warn":"is-ok",good=v=>v>=0.7?"is-ok":v>=0.4?"is-warn":"is-bad";
+  const t=(l,s2,v,cls)=>`<div class="sd-tile ${cls||""}"><div><div class="bh-label">${l}</div><small>${s2}</small></div><b>${v}</b></div>`;
+  const check=R.baseOk===0?`With every activity at its planned duration the simulation lands on ${fmt(R.baseFinish)}, the same finish as P6.`:
+    `<strong>Check:</strong> with every activity at its planned duration the simulation finishes ${fmt(R.baseFinish)}, ${R.baseOk} days from P6's ${fmt(R.current)}. This usually means the file wasn't rescheduled in P6 before export; treat the results with care.`;
+  const tr=R.trades.map(x=>`<tr><td>${esc(x.label)}</td><td class="num">${x.n}</td>${["lo","ml","hi"].map((k,i)=>`<td class="num"><input class="bh-input sd-rk-in" type="number" min="${k==="hi"?100:50}" max="${k==="lo"?100:300}" step="5" data-k="${x.key}" data-f="${k}" value="${x.range[i]}" aria-label="${esc(x.label)} ${["low","likely","high"][i]} %"></td>`).join("")}</tr>`).join("");
+  const TK=riskTrack(s);
+  box.innerHTML=`
+    ${TK?`<div class="bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Likely finish, from BH's track record</h2><span class="bh-caption">${RISK_TRACK.n} past updates of ${RISK_TRACK.jobs}</span></div>
+      <div class="sd-tiles sd-rk-tiles">${t("Current finish","P6 forecast",fmt(R.current))}${t("Early end (P10)","1 in 10 finish sooner",fmt(TK.p10))}${t("Most likely (P50)","Half finish sooner",fmt(TK.p50))}${t("Late end (P90)","1 in 10 finish later",fmt(TK.p90))}${t("Finished on time","Past jobs, at P6's date",pc(RISK_TRACK.onTime),good(RISK_TRACK.onTime))}</div>
+      <p class="sd-note">How far BH's actual finishes have landed from what P6 said at each update, applied to this update's ${TK.rem} days to go. This is the best guide to the finish date: in back-tests it was right about the spread, where the simulation below was far too confident. It is based on three jobs so far and gets better as more finish.</p></div>`:""}
+    <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Simulation results</h2><span class="bh-caption">${R.iterations.toLocaleString()} runs of the ${fmt(s.dd)} update</span></div>
+      <div class="sd-tiles sd-rk-tiles">${t("Current finish","P6 forecast",fmt(R.current))}${t("Chance to finish on time","By the current finish",pc(R.onTime),good(R.onTime))}
+      ${t("Predicted finish (P50)",late(R.p50),fmt(R.p50))}${t("Safe finish (P80)",late(R.p80),fmt(R.p80))}
+      ${R.mustFinish?t("Chance to meet must finish by",fmt(R.mustFinish),pc(R.onMust),good(R.onMust)):""}
+      ${t("Significant delay","Over 10% longer than planned",pc(R.sig),bad(R.sig))}${t("Severe delay","Over 25% longer than planned",pc(R.cat),bad(R.cat))}</div>
+      <p class="sd-note">${check} <strong>Read the percentages with care:</strong> back-tested on 86 past updates, the simulation's P10–P90 band held the actual finish only about a quarter of the time. Its finish dates move only when activity durations change, while real BH finishes move mostly because the schedule is re-planned each update. Use it to see which activities drive the finish and to test "what if" ranges.</p></div>
+    <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">How the runs finished</h2><span class="bh-caption">P10 ${fmt(R.p10)} · P50 ${fmt(R.p50)} · P80 ${fmt(R.p80)} · P90 ${fmt(R.p90)}</span></div>${riskChart(R)}</div>
+    <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Top 10 activities driving delay</h2><span class="bh-caption">Ranked by how often they drive the finish × days they add</span></div>
+      <div class="bh-table-wrap"><table class="bh-table"><tr><th>#</th><th>Activity</th><th>Trade</th><th class="num">On the driving path</th><th class="num">Days added, average</th></tr>
+      ${R.drivers.length?R.drivers.map((d,i)=>`<tr><td>${i+1}</td><td>${esc(d.code+" "+(d.name||""))}</td><td>${esc((RISK_TRADES.find(t=>t[0]===d.trade)||[])[1]||"")}</td><td class="num">${pc(d.crit)}</td><td class="num">${d.add.toFixed(1)}</td></tr>`).join(""):"<tr><td colspan='5' class='bh-caption'>No activity added delay in the runs.</td></tr>"}</table></div></div>
+    <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Risk ranges by trade</h2><span class="bh-caption">% of each activity's remaining duration: low, most likely, high</span></div>
+      <div class="bh-table-wrap"><table class="bh-table sd-rk-tbl"><tr><th>Trade</th><th class="num">Open activities</th><th class="num">Low %</th><th class="num">Likely %</th><th class="num">High %</th></tr>${tr}</table></div>
+      <div class="sd-rk-act"><button class="bh-btn" id="rkRun">Run again with these ranges</button><button class="bh-btn-outline" id="rkReset">Back to defaults</button></div>
+      <p class="sd-note">Each activity is put in a trade by words in its name or WBS (FAB/DELIVER → procurement, ROOF/EIFS → envelope, and so on). Each run draws every open activity's remaining duration from a triangle between low and high, peaking at likely, then reschedules the network from the data date with P6's links, lags, calendars and start constraints. "Trades move together" makes a bad run for one trade's activities likely to be bad for all of them, which is closer to how jobs actually slip. These ranges are BH's starting assumptions, not Schedule Validator's (its model isn't published); Marcel should set them from experience. Ranges are saved for this job.</p></div>`;
+  $("rkRun").onclick=async()=>{const o={};box.querySelectorAll(".sd-rk-in").forEach(i=>{(o[i.dataset.k]=o[i.dataset.k]||{})[i.dataset.f]=+i.value;});
+    const def=Object.fromEntries(RISK_TRADES.map(t=>[t[0],{lo:t[3],ml:t[4],hi:t[5]}]));
+    Object.keys(o).forEach(k=>{const x=o[k];x.lo=Math.min(x.lo,x.ml);x.hi=Math.max(x.hi,x.ml);if(x.lo===def[k].lo&&x.ml===def[k].ml&&x.hi===def[k].hi)delete o[k];});
+    j.riskRanges=Object.keys(o).length?o:null;save();renderRisk(j);if(SP.isOn&&SP.isOn())await SP.saveTags(CUR);};
+  $("rkReset").onclick=async()=>{j.riskRanges=null;save();renderRisk(j);if(SP.isOn&&SP.isOn())await SP.saveTags(CUR);};}
+
 /* Activity lookahead: open activities planned to start or finish in the next N weeks */
 function renderLookahead(j){
   if(!j.S||!j.S.length){$("la-pick").innerHTML="<div class='bh-caption'>Load this job's XER files to see the lookahead.</div>";["la-st","la-fi"].forEach(i=>$(i).innerHTML="");$("la-head").textContent="";return;}
@@ -1637,6 +1805,7 @@ function renderHero(){setTimeout(fitHero,0);
     heroStat("Execution",L&&L.exec,"exec","Latest","",sv?svLine("SV",sv.exec,L.exec):"");}
 function fitHero(){const g=document.querySelector(".greet");g.classList.toggle("is-long",(g.textContent||"").length>26);}
 function show(v){VIEW=v;renderHero();syncChrome();document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==v);
+  if(v==="risk"&&CUR&&JOBS[CUR])renderRisk(JOBS[CUR]);
   document.querySelectorAll(".sd-tab[data-view]").forEach(a=>{if(a.dataset.view===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
   try{history.replaceState(null,"","#"+v);}catch(e){}}
 document.querySelectorAll(".sd-tab[data-view]").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();show(a.dataset.view);}));
