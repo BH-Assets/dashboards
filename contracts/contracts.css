@@ -399,3 +399,13 @@ body.hub-page{background:#f7f5f1;margin:0}
 .hub-rail-cap{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .hub-top .bh-menu-btn{background:transparent}
 .hub-jobhead .hub-inner{padding-bottom:20px}
+/* 16 Dec 2026 (Tiffany): the header is white, not black, now the side menu is the black block. Same layout and controls. */
+.hub-top{background:var(--bh-surface,#fff);color:var(--bh-ink,#211e1e);border-bottom:1px solid var(--bh-hairline,#e8e6e7)}
+.hub-top a.hub-brand,.hub-top a.hub-brand .nm{color:var(--bh-ink,#211e1e)}
+.hub-top a.hub-brand .ds,.hub-jobpick,.hub-jobpick label,.hub-conn,.hub-asof{color:var(--bh-slate,#484b4d)}
+.hub-asof strong{color:var(--bh-ink,#211e1e)}
+.hub-top a.hub-alldesks{color:var(--bh-ink,#211e1e);border-color:var(--bh-ink,#211e1e)}
+.hub-top a.hub-alldesks:hover{background:var(--bh-ink,#211e1e);color:#fff}
+.hub-top .hub-avatar{background:var(--bh-slate,#484b4d);color:#fff}
+.hub-combo input,.hub-top .hub-jobpick select{border:1px solid #c9c6c8}
+.hub-top .bh-menu-btn{background:transparent;color:var(--bh-ink,#211e1e)}
