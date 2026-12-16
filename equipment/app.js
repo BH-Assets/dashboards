@@ -329,12 +329,12 @@ function syncSales(o, why){
 const ACTIVE = ["Booked","Rented Out"];
 const isReady = o => o.status==="Booked" && parseD(o.out) <= now();
 const isOverdue = o => o.status==="Rented Out" && parseD(o.ret) < now();
-function orderStatus(o){ if (o.kind==="Sale" && o.status==="Returned") return "Sold"; return isOverdue(o) ? "Overdue" : isReady(o) ? "Ready to go out" : o.status; }
+function orderStatus(o){ if (o.kind && o.status==="Returned") return o.kind==="Sale" ? "Sold" : "Billed"; return isOverdue(o) ? "Overdue" : isReady(o) ? "Ready to go out" : o.status; }
 const SEVERITY = [["Low","Minor – Asset can keep working, fix when convenient"],["Medium","Needs repair soon – Limit use until fixed"],["High","Down or unsafe – Do not use until repaired"]];
 const SEV_RANK = {High:0, Medium:1, Low:2};
 function sevChip(v){ return v ? `<span class="chip sev-${v.toLowerCase()}">${esc(v)}</span>` : '<span class="muted">—</span>'; }
 function chipFor(st){
-  const cls = {...SR_CHIPS, "Rented Out":"rented","Available":"available","Booked":"reserved","Customer Pickup":"neutral","Customer Returned":"available","BHESC Delivered":"rented","BHESC Pickup":"checked","Ready to go out":"maint","Overdue":"overdue","In Maintenance":"maint","Returned":"returned","Sold":"available","Retired":"retired","Cancelled":"cancelled","Open":"maint","Completed":"available","Checked Out":"checked","Queued":"neutral","In progress":"rented","Waiting on parts":"maint","Done":"available","In stock":"available","Low stock":"maint","Out of stock":"overdue","Admin":"checked","Manager":"rented","Rental Coordinator":"available","Mechanic":"maint","Field Crew":"neutral","Viewer":"neutral","Active":"available","Disabled":"cancelled","No password":"maint","Temporary password":"maint"}[st]||"neutral";
+  const cls = {...SR_CHIPS, "Rented Out":"rented","Available":"available","Booked":"reserved","Customer Pickup":"neutral","Customer Returned":"available","BHESC Delivered":"rented","BHESC Pickup":"checked","Ready to go out":"maint","Overdue":"overdue","In Maintenance":"maint","Returned":"returned","Sold":"available","Billed":"available","Retired":"retired","Cancelled":"cancelled","Open":"maint","Completed":"available","Checked Out":"checked","Queued":"neutral","In progress":"rented","Waiting on parts":"maint","Done":"available","In stock":"available","Low stock":"maint","Out of stock":"overdue","Admin":"checked","Manager":"rented","Rental Coordinator":"available","Mechanic":"maint","Field Crew":"neutral","Viewer":"neutral","Active":"available","Disabled":"cancelled","No password":"maint","Temporary password":"maint"}[st]||"neutral";
   return `<span class="chip ${cls}">${esc(st)}</span>`;
 }
 function itemById(id){ return S.items.find(i=>i.id===id); }
@@ -1082,7 +1082,7 @@ function vRequestCatalog(){
   const card = x => { const c = inCart(kind, x.id), photo = kind==="asset" ? primaryPhoto(x)?.data : x.photo;
     const sub = kind==="asset" ? `#${esc(x.id)}${x.category?` · ${esc(x.category)}`:""}` : `${x.category?esc(x.category):""}`;
     const qtyTxt = kind==="asset" ? chipFor(itemStatus(x)) : kind==="stock" ? `<span class="small"><b class="num">${(+x.qty||0)-stockOut(x.id)}</b> ${esc(x.unit||"ea")} available</span>` : `<span class="small"><b class="num">${x.qty}</b> ${esc(x.unit||"ea")} on hand</span>${invStatus(x)!=="In stock"?` <span class="chip ${x.qty<=0?"overdue":"maint"}">${invStatus(x)}</span>`:""}`;
-    return `<div class="rq-card ${c?"in":""}"><div class="rq-ph">${photo?`<img src="${photo}" alt="">`:ico(kind==="asset"?"items":kind==="stock"?"stock":"inventory",1.4)}</div>
+    return `<div class="rq-card ${c?"in":""}"><div class="rq-ph">${photo?`<img src="${photo}" alt="">`:logoPh(ico(kind==="asset"?"items":kind==="stock"?"stock":"inventory",1.4))}</div>
       <div class="rq-body"><b class="rq-name">${esc(x.name)}</b><span class="small muted">${sub}</span><div class="rq-meta">${qtyTxt}</div>${rateHtml(x, kind)}</div>
       <div class="rq-act">${c ? (kind==="asset" ? `<button class="btn sm" data-act="rq-remove" data-kind="${kind}" data-id="${esc(x.id)}">✓ Added</button>` :
         `<div class="rq-step"><button class="btn sm" data-act="rq-dec" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Less">−</button><span class="num">${c.qty}</span><button class="btn sm" data-act="rq-inc" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="More">+</button></div>`)
@@ -1671,7 +1671,7 @@ function drawOrderForm(){
     <div class="form"><div class="field"><label for="f-adj">Adjustment ($)</label><input id="f-adj" type="number" step="0.01" data-of="adjustment" value="${o.adjustment||0}"><span class="hint">Use a negative number for a credit</span></div>
     <div class="field" style="grid-column:span 2"><label for="f-notes">Internal notes</label><input id="f-notes" data-of="notes" value="${esc(o.notes)}"></div></div>
   </div>
-  <footer><span class="total num">Total ${money(t.total)}</span><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="save-order" ${valid&&(o.lines.length||(o.sales||[]).length)?"":"disabled"}>${o.no?(o.status==="Booked"&&S.orders.find(x=>x.no===o.no)?.status!=="Booked"?"Save as booked":o.status==="Rented Out"&&S.orders.find(x=>x.no===o.no)?.status==="Booked"?"Rent out now":"Save changes"):o.status==="Booked"?"Book order":"Rent out now"}</button></footer>`);
+  <footer><span class="total num">Total ${money(t.total)}</span><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="save-order" ${valid&&(o.lines.length||orderHasCharges(o))?"":"disabled"}>${o.no?(o.status==="Booked"&&S.orders.find(x=>x.no===o.no)?.status!=="Booked"?"Save as booked":o.status==="Rented Out"&&S.orders.find(x=>x.no===o.no)?.status==="Booked"?"Rent out now":"Save changes"):o.status==="Booked"?"Book order":"Rent out now"}</button></footer>`);
 }
 function salesEditor(sl){
   const inv = S.inventory.filter(i=>!i.retired && canSell(i));
@@ -1695,6 +1695,8 @@ function chargesEditor(ch){
     <button class="del" data-act="del-charge" data-i="${i}" aria-label="Remove">×</button></div>`).join("")}</div>`;
 }
 function nextFreeOrderNo(){ while (S.orders.some(x=>x.no===S.nextOrder)) S.nextOrder++; return S.nextOrder; }
+/* sales, delivery, other charges or an adjustment: something to bill even with no equipment */
+function orderHasCharges(o){ return !!(o.sales||[]).some(x=>x.invId && +x.qty>0) || (+o.delivery?.rate||0)*(+o.delivery?.trips||0)>0 || !!(o.charges||[]).length || !!+o.adjustment; }
 function saveOrder(){
   const o = draft, at = toLocalInput(now()), origNo = o.no;
   let want = null;
@@ -1714,13 +1716,14 @@ function saveOrder(){
     toast(o.no!==origNo ? `Order #${origNo} is now #${o.no}` : `Order #${o.no} saved`);
   }
   o.sales = (o.sales||[]).filter(x=>x.invId && +x.qty>0); if (!o.sales.length) delete o.sales;
-  const saleOnly = !(o.lines||[]).length && !!(o.sales||[]).length;
-  if (saleOnly && o.status!=="Cancelled"){ if (o.kind!=="Sale") (o.log ||= []).push({by:myName(),at,text:"Inventory only, no equipment: saved as a sale"});
-    o.kind = "Sale"; o.status = "Returned"; o.ret = o.out; o.returnedAt = o.returnedAt || o.out; o.actualReturn = o.actualReturn || o.out; delete o.cycle; }
-  else if (o.kind==="Sale" && (o.lines||[]).length){ delete o.kind; (o.log ||= []).push({by:myName(),at,text:"Equipment added: now a rental"}); }
+  const noEquip = !(o.lines||[]).length && orderHasCharges(o);
+  if (noEquip && o.status!=="Cancelled"){ const k = (o.sales||[]).length ? "Sale" : "Charges";
+    if (o.kind!==k) (o.log ||= []).push({by:myName(),at,text:k==="Sale"?"Inventory only, no equipment: saved as a sale":"Charges only, no equipment: billed straight away"});
+    o.kind = k; o.status = "Returned"; o.ret = o.out; o.returnedAt = o.returnedAt || o.out; o.actualReturn = o.actualReturn || o.out; delete o.cycle; }
+  else if (o.kind && (o.lines||[]).length){ delete o.kind; (o.log ||= []).push({by:myName(),at,text:"Equipment added: now a rental"}); }
   syncSales(o, "order edited");
   if (o.fromRequest){ const r = (S.requests||[]).find(x=>x.id===o.fromRequest); if (r && r.status==="Pending"){ reqDecide(r, "Approved", "", o.no); o.requestNo = r.no; toast(`${rqNo(r)} approved as order #${o.no}`); } delete o.fromRequest; }
-  draft = null; save(); closeModal(); rerender(); if (o.kind==="Sale") toast(`Order #${o.no} saved as a sale (inventory only, no rental)`);
+  draft = null; save(); closeModal(); rerender(); if (o.kind==="Sale") toast(`Order #${o.no} saved as a sale (inventory only, no rental)`); else if (o.kind==="Charges") toast(`Order #${o.no} saved as charges only (no rental)`);
 }
 
 /* ---- Order detail ---- */
@@ -1734,8 +1737,8 @@ function viewOrder(no){
     ${late?`<div class="warnbox"><b>${late} day${late>1?"s":""} past the return date.</b> If checked in today, rental comes to about <b class="num">${money(accrued)}</b> instead of ${money(t.rental)}.</div>`:""}
     <div class="kv">
       <div><span>Customer</span>${esc(c?.name||"—")}</div><div><span>Location</span>${esc(locLabel(l))}</div><div><span>Pickup</span>${esc(o.pickup||"--")}</div>
-      <div><span>${o.kind==="Sale"?"Sale date":"Rent out"}</span><span class="num" style="text-transform:none;letter-spacing:0;font-size:inherit;color:inherit;font-weight:400">${fmtDT(o.out).replace("<br>"," ")}</span></div>
-      <div ${o.kind==="Sale"?"hidden":""}><span>${o.status==="Returned"?"Returned":"Return date"}</span><span class="num" style="text-transform:none;letter-spacing:0;font-size:inherit;color:inherit;font-weight:400">${fmtDT(orderRentalEnd(o)).replace("<br>"," ")}</span></div>
+      <div><span>${o.kind==="Sale"?"Sale date":o.kind?"Date":"Rent out"}</span><span class="num" style="text-transform:none;letter-spacing:0;font-size:inherit;color:inherit;font-weight:400">${fmtDT(o.out).replace("<br>"," ")}</span></div>
+      <div ${o.kind?"hidden":""}><span>${o.status==="Returned"?"Returned":"Return date"}</span><span class="num" style="text-transform:none;letter-spacing:0;font-size:inherit;color:inherit;font-weight:400">${fmtDT(orderRentalEnd(o)).replace("<br>"," ")}</span></div>
       <div><span>Description</span>${esc(o.description)||"—"}</div>
     </div>
     <div class="lines">${t.lines.map(x=>{const it=itemById(x.itemId); return `<div class="line"><div><button class="linkbtn" data-act="view-item" data-id="${esc(x.itemId)}"><b>#${esc(x.itemId)}</b></button> ${esc(it?.name||"(deleted asset)")}<div class="calc">${esc(x.label)} (${x.days} days)</div></div><div class="num">${money(x.total)}</div><span></span></div>`;}).join("")}
@@ -1824,7 +1827,8 @@ function bookValue(it){
 function itemBilled(id){ return S.orders.filter(o=>o.status!=="Cancelled").reduce((s,o)=>s+orderTotals(o).lines.filter(l=>l.itemId===id).reduce((a,l)=>a+l.total,0),0); }
 function itemLog(it, text){ (it.log ||= []).push({at:toLocalInput(now()), by:myName(), text}); }
 function primaryPhoto(it){ return (it.photos||[]).find(p=>p.primary) || (it.photos||[])[0]; }
-function thumb(it, size=36){ const p = primaryPhoto(it); return p ? `<img class="thumb" src="${p.data}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px">` : `<span class="thumb ph" style="width:${size}px;height:${size}px">${ico(ICON_FOR[it.category]||"items",1.6)}</span>`; }
+function logoPh(fb){ return S.settings.logo ? `<img class="ph-logo" src="${S.settings.logo}" alt="">` : fb; }
+function thumb(it, size=36){ const p = primaryPhoto(it); return p ? `<img class="thumb" src="${p.data}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px">` : `<span class="thumb ph" style="width:${size}px;height:${size}px">${logoPh(ico(ICON_FOR[it.category]||"items",1.6))}</span>`; }
 const ICON_FOR = {};
 function avatarHtml(u, cls=""){ if (!u) return `<div class="avatar ${cls}"></div>`; return `<div class="avatar ${cls}">${u.photo?`<img src="${u.photo}" alt="">`:esc(initials(u.name))}</div>`; }
 function userByName(n){ return S.users.find(u=>u.name===n); }
@@ -1877,6 +1881,7 @@ function vAsset(id){
       kv("Check-in due", o?`<span class="num">${fmtDT(o.ret).replace("<br>"," ")}</span>`:cu&&cu.dueAt?`<span class="num">${fmtDT(cu.dueAt).replace("<br>"," ")}</span>`:"") +
       kv("Hours", it.hours!=null&&it.hours!==""?`<span class="num">${Number(it.hours).toLocaleString()}</span> <button class="linkbtn small" data-act="a-hours" data-id="${esc(id)}">Update</button>`:`<button class="linkbtn small" data-act="a-hours" data-id="${esc(id)}">Add reading</button>`) +
       kv("Serial number", esc(it.serial)) + kv("Status", chipFor(st)) + kv("Service interval", it.svcHours?`Every ${it.svcHours} hours`:""))}
+    ${svcInfoSec(it)}
     ${sec("purchase","Purchase information",
       kv("Purchased on", it.purchased?fmtDate(it.purchased+"T00:00"):"") + kv("Cost price", it.cost?`<span class="num">${money(it.cost)}</span>`:"") +
       kv("Vendor", esc(it.vendor)) + kv("Age", it.purchased?ageText(it.purchased):"") +
@@ -1894,7 +1899,7 @@ function vAsset(id){
       kv("Rental orders", `<span class="num">${orders.filter(x=>x.status!=="Cancelled").length}</span>`) + kv("Crew check-outs", `<span class="num">${cos.length}</span>`) +
       kv("Work orders", `<span class="num">${svc.length}</span>`) + kv("Last activity", lastUsed(id)?fmtDate(lastUsed(id)):""))}`;
   else if (T==="orders") tabBody = `<div class="tablewrap"><table><thead><tr><th>Order #</th><th>Job</th><th>Customer</th><th>Out</th><th>Back</th><th>Billing</th><th style="text-align:right">This asset</th><th>Status</th></tr></thead><tbody>${orders.length?orders.map(x=>{const ln=orderTotals(x).lines.find(l=>l.itemId===id); return `<tr><td><button class="linkbtn num" data-act="view-order" data-no="${x.no}">${x.no}</button></td><td>${esc(locLabel(locById(x.locationId)))}</td><td>${esc(custById(x.customerId)?.name||"")}</td><td class="num">${fmtDate(x.out)}</td><td class="num">${fmtDate(orderRentalEnd(x))}</td><td class="small muted">${esc(ln?.label||"")}</td><td class="num" style="text-align:right">${money(ln?.total)}</td><td>${chipFor(orderStatus(x))}</td></tr>`;}).join(""):`<tr><td colspan="8"><div class="empty">Never rented.</div></td></tr>`}</tbody></table></div>`;
-  else if (T==="services") tabBody = `<div class="tablewrap"><table><thead><tr><th>SR #</th><th>Reported</th><th>Severity</th><th>Type</th><th>Problem</th><th>Mechanic</th><th style="text-align:right">Hours</th><th style="text-align:right">Cost</th><th>Docs</th><th>Status</th><th></th></tr></thead><tbody>${svc.length?svc.map(m=>`<tr><td class="num"><b>${srNo(m)}</b></td><td class="num">${fmtDate(m.date+"T00:00")}</td><td>${sevChip(m.severity)}</td><td>${esc(m.type)}</td><td>${esc(m.desc)}</td><td>${esc(m.tech)}</td><td class="num" style="text-align:right">${m.hours||"—"}</td><td class="num" style="text-align:right">${money(srCost(m))}</td><td>${docsBadge(m)||'<span class="muted">—</span>'}</td><td>${chipFor(m.stage||m.status)}</td><td><button class="btn sm" data-act="view-sr" data-id="${m.id}">Open</button></td></tr>`).join(""):`<tr><td colspan="11"><div class="empty">No service logged yet.</div></td></tr>`}</tbody></table></div>`;
+  else if (T==="services") tabBody = `${can("shop")?`<div class="toolbar" style="margin-bottom:10px"><button class="btn sm" data-act="past-svc-new" data-id="${esc(id)}">${ico("plus")} Log past service</button><span class="small muted">Service done before this app, or by an outside shop: date, what was done, price and documents.</span></div>`:""}<div class="tablewrap"><table><thead><tr><th>SR #</th><th>Reported</th><th>Severity</th><th>Type</th><th>Problem</th><th>Mechanic</th><th style="text-align:right">Hours</th><th style="text-align:right">Cost</th><th>Docs</th><th>Status</th><th></th></tr></thead><tbody>${svc.length?svc.map(m=>`<tr><td class="num"><b>${srNo(m)}</b></td><td class="num">${fmtDate(m.date+"T00:00")}</td><td>${sevChip(m.severity)}</td><td>${esc(m.type)}${m.past?' <span class="chip neutral">Past</span>':""}</td><td>${esc(m.desc)}</td><td>${esc(m.tech)}</td><td class="num" style="text-align:right">${m.hours||"—"}</td><td class="num" style="text-align:right">${money(srCost(m))}</td><td>${docsBadge(m)||'<span class="muted">—</span>'}</td><td>${chipFor(m.stage||m.status)}</td><td><button class="btn sm" data-act="view-sr" data-id="${m.id}">Open</button></td></tr>`).join(""):`<tr><td colspan="11"><div class="empty">No service logged yet.</div></td></tr>`}</tbody></table></div>`;
   else if (T==="checkouts") tabBody = `<div class="tablewrap"><table><thead><tr><th>Ref</th><th>Assigned to</th><th>Job / location</th><th>Out</th><th>Back</th><th>Notes</th><th>Status</th></tr></thead><tbody>${cos.length?cos.map(c=>`<tr><td class="num"><b>${esc(c.ref)}</b></td><td>${esc(c.holder)}</td><td>${esc(locLabel(locById(c.locationId)))}</td><td class="num">${fmtDate(c.outAt)}</td><td class="num">${c.inAt?fmtDate(c.inAt):"—"}</td><td class="small">${esc(c.inNotes||c.outNotes||"")}</td><td>${chipFor(c.inAt?"Returned":custodyOverdue(c)?"Overdue":"Checked Out")}</td></tr>`).join(""):`<tr><td colspan="7"><div class="empty">Never checked out to a crew.</div></td></tr>`}</tbody></table></div>`;
   else tabBody = `<div class="timeline">${events.length?events.map(e=>`<div class="ev"><span class="ev-k">${esc(e.k)}</span><div><div>${e.no?`<button class="linkbtn" data-act="view-order" data-no="${e.no}">${esc(e.text)}</button>`:esc(e.text)}</div><div class="small muted num">${fmtDate(e.at)} ${e.at.length>10?e.at.slice(11,16):""}${e.by?" · "+esc(e.by):""}</div></div></div>`).join(""):'<div class="empty">No activity yet.</div>'}</div>`;
 
@@ -1915,7 +1920,7 @@ function vAsset(id){
 
   const ph = primaryPhoto(it);
   return `<div class="asset-head">
-    <button class="asset-photo" data-act="${ph?"a-photo-view":"a-photo-add"}" data-id="${esc(id)}" data-i="${ph?it.photos.indexOf(ph):0}" aria-label="${ph?"View photo":"Add a photo"}">${ph?`<img src="${ph.data}" alt="">`:`${ico("camera",1.6)}<span>Add photo</span>`}</button>
+    <button class="asset-photo" data-act="${ph?"a-photo-view":"a-photo-add"}" data-id="${esc(id)}" data-i="${ph?it.photos.indexOf(ph):0}" aria-label="${ph?"View photo":"Add a photo"}">${ph?`<img src="${ph.data}" alt="">`:S.settings.logo?logoPh(""):`${ico("camera",1.6)}<span>Add photo</span>`}</button>
     <div style="min-width:0;flex:1"><h1>#${esc(it.id)} - ${esc(it.name)}</h1><div class="asset-line">${line}</div></div>
     <div class="asset-nav"><button class="icon-sq" data-act="a-go" data-id="${esc(prev?.id||"")}" ${prev?"":"disabled"} aria-label="Previous asset" title="Previous asset">‹</button><button class="icon-sq" data-act="a-go" data-id="${esc(next?.id||"")}" ${next?"":"disabled"} aria-label="Next asset" title="Next asset">›</button><button class="icon-sq" data-act="goto" data-to="items" aria-label="Close" title="Back to assets">×</button></div>
   </div>
@@ -2371,9 +2376,9 @@ function custodyUse(itemId, days=90){ const end=now(), start=new Date(end-days*D
   return Math.min(1, used/(days*DAY)); }
 /* ---- One main photo for stock and inventory items ---- */
 let pendingPhoto;  // undefined = unchanged, null = removed, string = new image
-function photoThumb(photo, kind, id, icon){ return photo ? `<button class="thumb-btn" data-act="x-photo-view" data-kind="${kind}" data-id="${id}" aria-label="View photo"><img class="thumb" src="${photo}" alt="" style="width:40px;height:40px"></button>` : `<span class="thumb ph" style="width:40px;height:40px">${ico(icon,1.6)}</span>`; }
+function photoThumb(photo, kind, id, icon){ return photo ? `<button class="thumb-btn" data-act="x-photo-view" data-kind="${kind}" data-id="${id}" aria-label="View photo"><img class="thumb" src="${photo}" alt="" style="width:40px;height:40px"></button>` : `<span class="thumb ph" style="width:40px;height:40px">${logoPh(ico(icon,1.6))}</span>`; }
 function photoField(current){ pendingPhoto = undefined; return `<div class="field full"><label>Photo</label><div class="photo-row" id="fp-wrap">${photoPreview(current)}</div></div>`; }
-function photoPreview(p){ return `<div class="fp-img">${p?`<img src="${p}" alt="">`:ico("camera",1.6)}</div><div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="x-photo-pick">${p?"Change photo":"Upload photo"}</button>${p?`<button type="button" class="btn sm" data-act="x-photo-clear">Remove</button>`:""}</div><span class="hint">JPG or PNG, or drop one here. It's resized to save space.</span></div>`; }
+function photoPreview(p){ return `<div class="fp-img">${p?`<img src="${p}" alt="">`:logoPh(ico("camera",1.6))}</div><div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="x-photo-pick">${p?"Change photo":"Upload photo"}</button>${p?`<button type="button" class="btn sm" data-act="x-photo-clear">Remove</button>`:""}</div><span class="hint">JPG or PNG, or drop one here. It's resized to save space.</span></div>`; }
 function applyPendingPhoto(rec){ if (pendingPhoto !== undefined){ if (pendingPhoto) rec.photo = pendingPhoto; else delete rec.photo; } pendingPhoto = undefined; }
 function viewXPhoto(kind, id){ const rec = kind==="inv" ? S.inventory.find(x=>x.id===id) : stockById(id); if (!rec?.photo) return;
   openModal(`<header><h2>${esc(rec.name)}</h2><button class="x" data-act="close" aria-label="Close">×</button></header><div class="mbody" style="align-items:center"><img src="${rec.photo}" alt="${esc(rec.name)}" style="max-width:100%;max-height:70vh;border-radius:4px"></div><footer><button class="btn" data-act="${kind==="inv"?"inv-edit":"stock-edit"}" data-id="${id}">Edit item</button></footer>`); }
@@ -2381,7 +2386,7 @@ function viewXPhoto(kind, id){ const rec = kind==="inv" ? S.inventory.find(x=>x.
 /* ================= Asset Stock (quantity-tracked) ================= */
 ui.stk = {q:""};
 function vStock(){
-  const rows = S.stock.map(s=>({s,out:stockOut(s.id)}));
+  const rows = S.stock.slice().sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""), undefined, {numeric:true, sensitivity:"base"})).map(s=>({s,out:stockOut(s.id)}));
   const sq = (ui.stk.q||"").trim().toLowerCase(), shown = sq ? rows.filter(({s})=>[s.name, s.category, keptAt(s), s.notes].join(" ").toLowerCase().includes(sq)) : rows;
   return band("Asset Stock","Items you track by quantity instead of one by one, such as cones, barricades, cords or shoring. Check them out by the count.",`<button class="btn primary" data-act="stock-new">+ Add stock item</button>`) + `
   <div class="content">
@@ -2616,6 +2621,8 @@ mapPerm("notes","a-comment a-file-add a-file-del");
 mapPerm("reports","rpt-csv rpt-xlsx rpt-all");
 mapPerm("admin","cust-archive cust-restore cust-del");
 mapPerm("users","user-new user-edit user-save user-del");
+mapPerm("assets","svc-info-edit svc-info-save svc-info-add svc-info-del svc-info-copy");
+mapPerm("shop","past-svc-new past-svc-save");
 const PAGE_PERM = {setup:"setup", users:"users", requests:"admin", request:"request", "my-requests":"request", "my-reports":"request"};
 
 let SESSION_ID = null;
@@ -2815,16 +2822,16 @@ function invoiceData(o, scope={}){
   const salesSum = sales.reduce((s,x)=>s+x.total,0);
   const subtotal = rental - bundleDisc + delivery + chargesTotal + salesSum + adj;
   const tax = lines.reduce((s,l)=>s+l.tax,0) * (rental ? (rental-bundleDisc)/rental : 1) + (delivery + chargesTotal + salesSum) * g / 100;
-  const invDate = bill ? bill.at.slice(0,10) : n.slice(0,10), days = termsDays(S.settings.terms);
+  const invDate = bill ? bill.at.slice(0,10) : final ? orderRentalEnd(o).slice(0,10) : n.slice(0,10), days = termsDays(S.settings.terms);
   const due = days ? toLocalInput(new Date(parseD(invDate+"T00:00").getTime() + days*DAY)).slice(0,10) : invDate;
   const prior = cyc ? (o.bills||[]).filter(b=>!cn || b.n < cn) : [];
   const invNo = cn ? `INV-${o.no}-C${cn}` : `INV-${o.no}${final||cyc?"":"-P"}`;
   return {o, final, through, from, lines, rental, bundleDisc, delivery, charges, sales, adj, subtotal, tax, total:subtotal+tax, invDate, due,
     estimated: !final && !cn, overdue: isOverdue(o), cyc, cn, bill, prior, invNo};
 }
-function invoiceBody(d){ const h = invoiceBodyRental(d); if (d.o.kind!=="Sale") return h;
-  return h.replace("<h1>Invoice</h1>", "<h1>Sale invoice</h1>").replace(/<div class="inv-flag[^"]*">[\s\S]*?<\/div>/, '<div class="inv-flag final">Inventory sale</div>')
-    .replace(/<div><h2>Rental period<\/h2>[\s\S]*?<\/div>\n  <\/section>/, `<div><h2>Sale</h2><b>Date:</b> ${fmtDate(d.o.out)}</div>\n  </section>`); }
+function invoiceBody(d){ const h = invoiceBodyRental(d), k = d.o.kind; if (!k) return h; const sale = k==="Sale";
+  return h.replace("<h1>Invoice</h1>", sale ? "<h1>Sale invoice</h1>" : "<h1>Invoice</h1>").replace(/<div class="inv-flag[^"]*">[\s\S]*?<\/div>/, `<div class="inv-flag final">${sale?"Inventory sale":"Charges only"}</div>`)
+    .replace(/<div><h2>Rental period<\/h2>[\s\S]*?<\/div>\n  <\/section>/, `<div><h2>${sale?"Sale":"Charges"}</h2><b>Date:</b> ${fmtDate(d.o.out)}</div>\n  </section>`); }
 function invoiceBodyRental(d){
   const o = d.o, c = custById(o.customerId), l = locById(o.locationId), st = S.settings, e = esc;
   const dt = s => fmtDate(s), dtt = s => `${fmtDate(s)} ${s.slice(11,16)}`;
@@ -3003,7 +3010,7 @@ async function invoicePdf(d){
   const colW = (CW - 28) / 3, cols = [
     ["Bill to", [[c?.name||"—", true], [c?.position], [c?.company], [c?.phone], [c?.email]]],
     ["Job site", [[l ? `${l.code ? l.code+" - " : ""}${l.name}` : "—", true], [l?.address], [locContact(l) ? `Site contact: ${locContact(l)}` : ""]]],
-    ["Rental period", [[["Out: ", dtt(o.out)]], [[d.final?"Returned: ":"Due back: ", dtt(d.final?(o.actualReturn||o.returnedAt||o.ret):o.ret)]],
+    o.kind ? [o.kind==="Sale"?"Sale":"Charges", [[["Date: ", dt(o.out)]]]] : ["Rental period", [[["Out: ", dtt(o.out)]], [[d.final?"Returned: ":"Due back: ", dtt(d.final?(o.actualReturn||o.returnedAt||o.ret):o.ret)]],
       ...(d.cyc ? [[["Billing: ", cycleName(o)]], [["This invoice: ", `${dt(d.from)} – ${dt(d.through)}`]]] : [[["Billed through: ", dtt(d.through)]]])]]];
   let py = y;
   cols.forEach(([h, rows], i)=>{ const x = M + i*(colW+14); let yy = y; P.text(x, yy, h.toUpperCase(), {size:7, bold:true, color:MUTE}); yy += 13;
@@ -3381,6 +3388,13 @@ document.addEventListener("click", e => {
     case "logo-del": delete S.settings.logo; save(); rerender(); toast("Logo removed"); break;
     case "m-addfile": pickFiles("", true, f=>addDocs(f)); break;
     case "m-file-del": { const i = +ds.i; const f = mdraft.files[i]; mdraft.files.splice(i,1); $("#m-files").innerHTML = docsEditor(); toast(`${f.name} removed. Save the work order to confirm.`); break; }
+    case "svc-info-edit": svcInfoForm(ds.id); break;
+    case "svc-info-add": svcInfoSync(); svcDraft.rows.push({type:"Filter",item:"",spec:"",qty:"",interval:"",notes:""}); svcInfoDraw(); break;
+    case "svc-info-del": svcInfoSync(); svcDraft.rows.splice(+ds.i,1); svcInfoDraw(); break;
+    case "svc-info-copy": { svcInfoSync(); const src = itemById($("#svi-copy")?.value||""); if (!src?.serviceInfo?.length){ toast("Pick an asset that has service information"); break; } svcDraft.rows = svcDraft.rows.filter(r=>r.item||r.spec||r.notes).concat(JSON.parse(JSON.stringify(src.serviceInfo))); svcInfoDraw(); toast(`Copied ${src.serviceInfo.length} line${src.serviceInfo.length>1?"s":""} from #${src.id}`); break; }
+    case "svc-info-save": svcInfoSave(); break;
+    case "past-svc-new": pastSvcForm(ds.id); break;
+    case "past-svc-save": pastSvcSave(); break;
     case "m-file-open": { const f = ds.mid ? S.maintenance.find(x=>x.id===ds.mid).files[+ds.i] : mdraft.files[+ds.i]; downloadData(f.name, f.data); break; }
     case "m-docs": viewDocs(ds.id); break;
     case "x-photo-pick": pickFiles("image/*", false, async f=>{ if (!f[0]) return; try { pendingPhoto = await resizeImage(f[0], 900, 0.8); const w=$("#fp-wrap"); if (w) w.innerHTML = photoPreview(pendingPhoto); } catch(e){ toast("Couldn't read that image. Use a JPG or PNG."); } }); break;
@@ -3550,4 +3564,110 @@ const VIEWS = {"my-reports":vMyReports,request:vRequestCatalog,"my-requests":vMy
 try { const th = localStorage.getItem(KEY+"-theme"); if (th) document.documentElement.dataset.theme = th; } catch(e) {}
 /* start from whichever browser copy is newest: IndexedDB holds the full data even when localStorage is too small */
 /* boot: see cloud.js */
+
+/* ================= Bailey-Harris additions (port.py patches 15-17, Dec 2026) =================
+   Appended to John's script by port.py. Kept in port_extras.js so his file stays as he wrote it. */
+
+/* ---- 15. logo in place of a missing photo ---- */
+(function(){ const st = document.createElement("style");
+  st.textContent = ".ph-logo{width:100%;height:100%;object-fit:contain!important;padding:12%;box-sizing:border-box;background:#fff;opacity:.9;display:block}"
+    + ".thumb.ph .ph-logo{padding:8%}.asset-photo .ph-logo{padding:10%}"
+    + ".svi-table td,.svi-table th{vertical-align:top}.svi-row{display:grid;grid-template-columns:130px 1.3fr 1.2fr 80px 100px 1.3fr 30px;gap:6px;align-items:center}"
+    + ".svi-row input,.svi-row select{width:100%;min-width:0;box-sizing:border-box}.svi-head{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}"
+    + "@media (max-width:760px){.svi-row{grid-template-columns:1fr 1fr}.svi-head{display:none}}";
+  document.head.appendChild(st); })();
+
+/* ---- 16. Service / maintenance information on the asset ---- */
+const SVC_TYPES = ["Filter","Oil / fluid","Grease","Belt","Wear item","Battery","Tire / track","Other"];
+let svcDraft = null;
+function svcInfoSec(it){
+  const rows = it.serviceInfo || [], key = "svcinfo";
+  const body = rows.length
+    ? `<div class="tablewrap" style="margin:0 0 4px"><table class="svi-table"><thead><tr><th>Type</th><th>Item</th><th>Part # / spec</th><th style="text-align:right">Qty</th><th>Interval</th><th>Notes</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="small muted" style="white-space:nowrap">${esc(r.type||"")}</td><td><b>${esc(r.item||"")}</b></td><td class="num">${esc(r.spec||"")}</td><td class="num" style="text-align:right;white-space:nowrap">${esc(r.qty||"")}</td><td class="small" style="white-space:nowrap">${esc(r.interval||"")}</td><td class="small">${esc(r.notes||"").replace(/\n/g,"<br>")}</td></tr>`).join("")}</tbody></table></div>`
+    : `<div class="muted small" style="padding:4px 0 6px">No service parts listed yet. ${can("assets")?"Add the filters, oil type and quantity, belts and wear items so they're at hand for the next service.":""}</div>`;
+  return `<details class="sec" ${ui.asset.closed[key]?"":"open"} data-sec="${key}"><summary>Service / maintenance information</summary>
+    <div style="padding:6px 16px 12px">${body}${can("assets")?`<button class="btn sm" data-act="svc-info-edit" data-id="${esc(it.id)}">${ico("edit")} ${rows.length?"Edit service information":"Add service information"}</button>`:""}${it.serviceInfoAt?`<span class="small muted" style="margin-left:10px">Updated ${fmtDate(it.serviceInfoAt)}${it.serviceInfoBy?" · "+esc(it.serviceInfoBy):""}</span>`:""}</div></details>`;
+}
+function svcInfoForm(id){
+  const it = itemById(id); if (!it) return;
+  svcDraft = {id, rows: JSON.parse(JSON.stringify(it.serviceInfo || []))};
+  if (!svcDraft.rows.length) svcDraft.rows.push({type:"Oil / fluid",item:"",spec:"",qty:"",interval:"",notes:""}, {type:"Filter",item:"",spec:"",qty:"",interval:"",notes:""});
+  svcInfoDraw();
+}
+function svcInfoDraw(){
+  const it = itemById(svcDraft.id);
+  const others = S.items.filter(x=>x.id!==it.id && (x.serviceInfo||[]).length);
+  const same = others.filter(x=>(x.model&&x.model===it.model) || x.name===it.name);
+  const opt = x => `<option value="${esc(x.id)}">#${esc(x.id)} ${esc(x.name)} (${x.serviceInfo.length})</option>`;
+  const row = (r,i) => `<div class="svi-row" data-svi="${i}">
+    <select data-f="type" aria-label="Type">${SVC_TYPES.concat(SVC_TYPES.includes(r.type)||!r.type?[]:[r.type]).map(t=>`<option ${t===r.type?"selected":""}>${esc(t)}</option>`).join("")}</select>
+    <input data-f="item" value="${esc(r.item||"")}" placeholder="Engine oil filter" aria-label="Item">
+    <input data-f="spec" value="${esc(r.spec||"")}" placeholder="Part # or spec (15W-40)" aria-label="Part number or spec">
+    <input data-f="qty" value="${esc(r.qty||"")}" placeholder="11 qt" aria-label="Quantity">
+    <input data-f="interval" value="${esc(r.interval||"")}" placeholder="500 hrs" aria-label="Interval">
+    <input data-f="notes" value="${esc(r.notes||"")}" placeholder="Notes" aria-label="Notes">
+    <button type="button" class="del" data-act="svc-info-del" data-i="${i}" aria-label="Remove line">×</button></div>`;
+  openModal(`<header><h2>Service information · #${esc(it.id)} ${esc(it.name)}</h2><button class="x" data-act="close" aria-label="Close">×</button></header>
+  <div class="mbody">
+    <div class="small muted">Serviceable parts for this asset: filters, oil type and how much it takes, belts, wear items. One line each. Quantity and interval are free text (11 qt, 2 ea, 500 hrs, yearly).</div>
+    <div class="svi-row svi-head"><span>Type</span><span>Item</span><span>Part # / spec</span><span>Qty</span><span>Interval</span><span>Notes</span><span></span></div>
+    <div id="svi-rows" style="display:flex;flex-direction:column;gap:6px">${svcDraft.rows.map(row).join("")}</div>
+    <div><button class="btn sm" data-act="svc-info-add">${ico("plus")} Add line</button></div>
+    ${others.length?`<div class="subhead"><span>Copy from another asset</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="svi-copy" aria-label="Asset to copy from" style="max-width:420px">${same.length?`<optgroup label="Same model or name">${same.map(opt).join("")}</optgroup><optgroup label="Other assets">`:""}${others.filter(x=>!same.includes(x)).map(opt).join("")}${same.length?"</optgroup>":""}</select><button class="btn sm" data-act="svc-info-copy">Copy its lines</button><span class="small muted">Adds them below what's here.</span></div>`:""}
+  </div>
+  <footer><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="svc-info-save">Save</button></footer>`);
+}
+function svcInfoSync(){
+  document.querySelectorAll("#svi-rows [data-svi]").forEach(el=>{ const r = svcDraft.rows[+el.dataset.svi]; if (!r) return;
+    el.querySelectorAll("[data-f]").forEach(f=>{ r[f.dataset.f] = f.value.trim(); }); });
+}
+function svcInfoSave(){
+  svcInfoSync();
+  const it = itemById(svcDraft.id), rows = svcDraft.rows.filter(r=>r.item||r.spec||r.notes);
+  const before = (it.serviceInfo||[]).length;
+  if (rows.length) it.serviceInfo = rows; else delete it.serviceInfo;
+  it.serviceInfoAt = toLocalInput(now()); it.serviceInfoBy = myName();
+  itemLog(it, `Service information ${before?"updated":"added"} (${rows.length} line${rows.length===1?"":"s"})`);
+  svcDraft = null; save(); closeModal(); rerender(); toast("Service information saved");
+}
+
+/* ---- 17. Log past service ---- */
+function pastSvcForm(itemId){
+  const it = itemById(itemId); if (!it) return;
+  mdraft = {id:null, files:[], codes:[], past:itemId};
+  const people = [...new Set(S.maintenance.flatMap(x=>[x.tech].concat((x.tasks||[]).map(t=>t.owner))).join(",").split(",").map(s=>s.trim()).filter(Boolean))];
+  openModal(`<header><h2>Log past service · #${esc(it.id)} ${esc(it.name)}</h2><button class="x" data-act="close" aria-label="Close">×</button></header>
+  <div class="mbody"><form id="pastsvcform" class="form">
+    <div class="field"><label for="ps-date">Date done</label><input id="ps-date" type="date" name="date" value="${toLocalInput(now()).slice(0,10)}" max="${toLocalInput(now()).slice(0,10)}"></div>
+    <div class="field"><label for="ps-type">Type</label><select id="ps-type" name="type">${REQ_TYPES.map(t=>`<option ${t==="Preventive maintenance"?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
+    <div class="field full"><label for="ps-desc">What was done</label><textarea id="ps-desc" name="desc" placeholder="Oil and filter change, replaced hydraulic filter, greased pins and bushings"></textarea></div>
+    <div class="field"><label for="ps-by">Done by</label><input id="ps-by" name="by" list="ps-people" placeholder="Mechanic or outside shop"></div>
+    <div class="field"><label for="ps-cost">Price ($)</label><input id="ps-cost" type="number" step="0.01" min="0" name="cost" placeholder="0.00"><span class="hint">Total for the service: parts and labor</span></div>
+    <div class="field"><label for="ps-hours">Hours reading</label><input id="ps-hours" type="number" step="0.1" min="0" name="hours" placeholder="Optional"><span class="hint">Meter hours when it was serviced</span></div>
+    <datalist id="ps-people">${people.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+  </form>
+  <div class="subhead"><span>Documents</span><button class="btn sm" data-act="m-addfile">${ico("clip")} Attach files</button></div>
+  <div id="m-files" class="dropzone" data-drop="mfiles">${docsEditor()}</div>
+  </div>
+  <footer><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="past-svc-save">Save to service history</button></footer>`, "narrow");
+}
+function pastSvcSave(){
+  const fd = Object.fromEntries(new FormData($("#pastsvcform"))), itemId = mdraft?.past;
+  if (!itemId) return;
+  if (!fd.date){ toast("Add the date it was done"); $("#ps-date").focus(); return; }
+  if (fd.date > toLocalInput(now()).slice(0,10)){ toast("The date can't be in the future. Use New service request for upcoming work."); $("#ps-date").focus(); return; }
+  if (!fd.desc.trim()){ toast("Say what was done"); $("#ps-desc").focus(); return; }
+  const by = fd.by.trim(), cost = Math.max(0, +fd.cost||0);
+  const m = newSR({itemId, date:fd.date, type:fd.type, desc:fd.desc.trim(), reportedBy:myName(), owner:by, files:mdraft.files, stage:"Accepted", task:fd.desc.trim().split("\n")[0].slice(0,90)});
+  m.past = true; m.cost = cost; m.acceptedAt = fd.date; m.doneAt = fd.date; m.stage = "Closed"; m.status = "Completed"; m.opStatus = "Operational"; m.deadlineAt = null;
+  if (fd.hours) m.meterHours = +fd.hours;
+  (m.tasks||[]).forEach(t=>{ t.status = "Complete"; });
+  m.qc = {by:myName(), at:fd.date+"T00:00", note:"Past service, logged after the fact", passed:true};
+  m.log = []; srLog(m, `Past service logged: done ${fmtDate(fd.date+"T00:00")}${by?` by ${by}`:""}${cost?`, ${money(cost)}`:""}${mdraft.files.length?`, ${mdraft.files.length} document${mdraft.files.length>1?"s":""}`:""}`);
+  srSync(m);
+  const it = itemById(itemId);
+  if (fd.hours && (it.hours==null || it.hours==="" || +fd.hours > +it.hours)) { const old = it.hours; it.hours = +fd.hours; itemLog(it, `Hours ${old??"—"} → ${it.hours} (from past service ${srNo(m)})`); }
+  itemLog(it, `Past service logged: ${srNo(m)} (${fmtDate(fd.date+"T00:00")})`);
+  mdraft = null; save(); closeModal(); ui.asset.tab = "services"; rerender(); toast(`${srNo(m)} added to the service history`);
+}
 

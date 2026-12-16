@@ -209,7 +209,8 @@
   downloadData = function (name, data) {
     if (!isLink(data)) return dl0(name, data);
     fetch(data).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(function (b) { saveFile(name, b); })
-      .catch(function () { toast('Could not open that file. Reload the page and try again.'); });
+      // if the download can't be fetched (an older Worker without CORS on /f/), open the file in a new tab instead
+      .catch(function () { var w = window.open(data, '_blank'); if (w) w.opener = null; else toast('Could not open that file. Allow pop-ups for this site, or reload the page and try again.'); });
   };
 
   // requests: signed-in people send through the Worker (it routes and numbers them)
