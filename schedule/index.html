@@ -142,6 +142,13 @@ td.neg{color:var(--bh-bad-ink,#9c0006);font-weight:600}
 .sd-legend span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px;background:var(--c)}
 .sd-cond td:not(:first-child){text-align:center}
 .sd-wrap .bh-table-wrap{overflow-x:auto}
+.sd-wrap .sd-rankwrap{overflow-x:visible}
+.sd-rank{table-layout:fixed;width:100%}
+.sd-rank th,.sd-rank td{white-space:normal!important;overflow-wrap:anywhere;padding-left:6px;padding-right:6px}
+.sd-rank th{line-height:1.2;vertical-align:bottom}
+.sd-rank .sd-th-sub{font-weight:400;opacity:.7;font-size:.85em}
+.sd-rank .bh-chip{white-space:nowrap;margin-left:4px}
+
 #s-table th{white-space:normal}
 .sd-about{max-width:980px}
 .sd-about h3{font-size:15px;margin:24px 0 8px}
@@ -327,7 +334,7 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
             <div class="bh-table-wrap"><table class="bh-table" id="p-attn"></table></div>
             <div class="sd-note">Flags: no update in 30 days, finish slip of 7+ days or critical path slip of 10+ days in the last update, execution under 50%, forecast past the contract date, BH Quality under 70, SPS (SV method) under 60.</div></div>
           <div class="bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Ranking</h2><span class="bh-caption">Latest update, by SPS (SV method)</span></div>
-            <div class="bh-table-wrap"><table class="bh-table" id="p-rank"></table></div></div>
+            <div class="bh-table-wrap sd-rankwrap"><table class="bh-table sd-rank" id="p-rank"></table></div></div>
         </div>
         <div class="sd-grid">
           <div class="bh-panel">
@@ -1215,7 +1222,9 @@ function pmTeam(p){if(!p)return[];const seen={},out=[];
 function canonicalJob(typed){const t=String(typed||"").trim();if(!t)return t;const k=jobNo(t);
   const have=Object.keys(JOBS).find(n=>jobNo(n)===k);if(have)return have;const p=procoreFor(t);if(p)return procoreName(p);
   // no job number typed: a unique match on the name ("WSCC", "Comer Hall"), desk jobs first, then Procore
-  const q=t.toLowerCase(),hits=[...new Set([...Object.keys(JOBS),...PROCORE.map(procoreName)].filter(n=>n.toLowerCase().includes(q)).map(n=>canonicalByNo(n)))];
+  // active Procore jobs are tried before finished ones, so a finished job never makes an active name ambiguous
+  const q=t.toLowerCase(),find=list=>[...new Set([...Object.keys(JOBS),...list.map(procoreName)].filter(n=>n.toLowerCase().includes(q)).map(n=>canonicalByNo(n)))];
+  let hits=find(PROCORE.filter(p=>p.group==="active"));if(!hits.length)hits=find(PROCORE);
   return hits.length===1?hits[0]:t;}
 function canonicalByNo(n){const k=jobNo(n);return Object.keys(JOBS).find(x=>jobNo(x)===k)||n;}
 const SP=(()=>{
@@ -1283,7 +1292,7 @@ const SP=(()=>{
   api.loadProcore=async function(){
     try{const r=await G("/sites/"+SP_HOST+":/sites/Resources?$select=id");if(!r.ok)return;const id=(await json(r)).id;
       const f=await G(`/sites/${id}/drive/root:/Compliance%20Dashboard/jobs_public.json:/content`);if(!f.ok)return;
-      const d=await json(f);PROCORE=((d&&d.projects)||[]).filter(p=>p.group==="active"&&p.project_number);render();}catch(e){}};
+      const d=await json(f);PROCORE=((d&&d.projects)||[]).filter(p=>p.project_number);render();}catch(e){}};
   api.saveSV=async function(name){
     const j=JOBS[name];if(!ok||!j||!j.sv)return false;j.remote=folderOf(name);
     const r=await put(path(name,"sv.json"),new Blob([JSON.stringify({job:name,source:"Schedule Validator Schedules page, pasted",updated:j.sv.at,by:STORE_ME,rows:j.sv.rows},null,1)],{type:"application/json"}),"application/json");
@@ -1590,7 +1599,7 @@ function renderAttention(names){
   $("p-attn").innerHTML=flags.length?"<tr><th>Job</th><th>Latest update</th><th>Why it needs attention</th></tr>"+flags.map(x=>`<tr class="sd-click" data-job="${esc(x.name)}"><td>${esc(x.name)}</td><td>${fmt(x.r.dd)}</td><td>${x.f.map(esc).join(" · ")}</td></tr>`).join(""):"<tr><td class='bh-caption'>No job meets the attention rules.</td></tr>";
   $("p-attn").querySelectorAll("tr[data-job]").forEach(tr=>tr.onclick=()=>openJob(tr.dataset.job));
   const rk=lat.filter(x=>x.r.spsSV!=null||x.r.perf!=null).sort((a,b)=>((b.r.spsSV??b.r.perf)-(a.r.spsSV??a.r.perf)));const k=Math.max(1,Math.round(rk.length*0.2));
-  $("p-rank").innerHTML=rk.length?"<tr><th class='num'>#</th><th>Job</th><th class='num'>SPS (SV method)</th><th class='num'>BH Performance</th><th class='num'>SV Score (SV method)</th><th class='num'>BH Quality</th><th></th></tr>"+rk.map((x,i)=>`<tr class="sd-click" data-job="${esc(x.name)}"><td class="num">${i+1}</td><td>${esc(x.name)}</td><td class="num">${score(x.r.spsSV,"perf")}</td><td class="num">${score(x.r.perf,"perf")}</td><td class="num">${score(x.r.svScoreSV,"quality")}</td><td class="num">${score(x.r.quality,"quality")}</td><td>${rk.length>=3&&i<k?'<span class="bh-chip is-ok">Top 20%</span>':rk.length>=3&&i>=rk.length-k?'<span class="bh-chip is-bad">Bottom 20%</span>':""}</td></tr>`).join(""):"<tr><td class='bh-caption'>No scored jobs yet.</td></tr>";
+  $("p-rank").innerHTML=rk.length?"<colgroup><col style='width:28px'><col><col style='width:15%'><col style='width:15%'><col style='width:15%'><col style='width:15%'></colgroup><tr><th class='num'>#</th><th>Job</th><th class='num' title='SPS (SV method)'>SPS<br><span class='sd-th-sub'>SV method</span></th><th class='num' title='BH Performance'>BH<br><span class='sd-th-sub'>Perf.</span></th><th class='num' title='SV Score (SV method)'>SV Score<br><span class='sd-th-sub'>SV method</span></th><th class='num' title='BH Quality'>BH<br><span class='sd-th-sub'>Quality</span></th></tr>"+rk.map((x,i)=>`<tr class="sd-click" data-job="${esc(x.name)}"><td class="num">${i+1}</td><td>${esc(x.name)}${rk.length>=3&&i<k?' <span class="bh-chip is-ok">Top 20%</span>':rk.length>=3&&i>=rk.length-k?' <span class="bh-chip is-bad">Bottom 20%</span>':""}</td><td class="num">${score(x.r.spsSV,"perf")}</td><td class="num">${score(x.r.perf,"perf")}</td><td class="num">${score(x.r.svScoreSV,"quality")}</td><td class="num">${score(x.r.quality,"quality")}</td></tr>`).join(""):"<tr><td class='bh-caption'>No scored jobs yet.</td></tr>";
   $("p-rank").querySelectorAll("tr[data-job]").forEach(tr=>tr.onclick=()=>openJob(tr.dataset.job));}
 
 /* ===================== views + loading ===================== */
@@ -1668,16 +1677,19 @@ $("file").onchange=e=>{load([...e.target.files],$("jobname").value,ADD_TAG);e.ta
 function openJob(typed){const n=canonicalJob(typed);if(!n)return;
   if(!JOBS[n])JOBS[n]={rows:[],S:[],V:[]};CUR=n;$("jobname").value=n;closeJobMenu();render();if(VIEW==="portfolio")show("dashboard");}
 /* job picker: every job on the desk (with schedules first, then waiting for a first upload) and every active Procore job
-   not on the desk yet. Shows everything when opened, filters as you type (job number or any part of the name). */
+   not on the desk yet; finished Procore jobs (warranty, closed) join the list once you type. Shows everything when opened, filters as you type (job number or any part of the name). */
 let JM_ITEMS=[],JM_AT=-1;
 function jobChoices(){const names=Object.keys(JOBS),have=n=>!!latest(JOBS[n]);
   const pm=n=>(pmTeam(procoreFor(n))[0]||{}).name||"";
   const a=names.filter(have).sort().map(n=>({n,g:"With schedules",s:`${JOBS[n].rows.length} update${JOBS[n].rows.length===1?"":"s"} · ${pm(n)}`}));
   const b=names.filter(n=>!have(n)).sort().map(n=>({n,g:"Waiting for a first upload",s:pm(n)}));
-  const c=PROCORE.map(procoreName).filter(n=>!names.some(o=>jobNo(o)===jobNo(n))).sort().map(n=>({n,g:"Active in Procore, no folder yet",s:pm(n)}));
-  return[...a,...b,...c];}
+  const fresh=p=>!names.some(o=>jobNo(o)===jobNo(procoreName(p)));
+  const c=PROCORE.filter(p=>p.group==="active"&&fresh(p)).map(procoreName).sort().map(n=>({n,g:"Active in Procore, no folder yet",s:pm(n)}));
+  // finished jobs (warranty, closed) only once something is typed, so the open list stays short
+  const d=PROCORE.filter(p=>p.group!=="active"&&fresh(p)).map(p=>({n:procoreName(p),g:"Finished in Procore (warranty or closed)",s:[p.stage,pm(procoreName(p))].filter(Boolean).join(" · "),late:1})).sort((x,y)=>x.n.localeCompare(y.n));
+  return[...a,...b,...c,...d];}
 function drawJobMenu(filter){const q=String(filter||"").trim().toLowerCase();
-  JM_ITEMS=jobChoices().filter(x=>!q||x.n.toLowerCase().includes(q)||x.s.toLowerCase().includes(q));JM_AT=JM_ITEMS.length?0:-1;
+  JM_ITEMS=jobChoices().filter(x=>q?(x.n.toLowerCase().includes(q)||x.s.toLowerCase().includes(q)):!x.late);JM_AT=JM_ITEMS.length?0:-1;
   let g="",h="";JM_ITEMS.forEach((x,i)=>{if(x.g!==g){g=x.g;h+=`<div class="grp">${esc(g)}</div>`;}
     h+=`<div class="opt${i===JM_AT?" is-active":""}" role="option" data-i="${i}" aria-selected="${x.n===CUR}"><span>${esc(x.n)}</span><small>${esc(x.s)}</small></div>`;});
   const m=$("jobmenu");m.innerHTML=h||'<div class="none">No job matches. Press Enter to start a new job with this name.</div>';m.hidden=false;$("jobname").setAttribute("aria-expanded","true");
