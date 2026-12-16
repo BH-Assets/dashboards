@@ -768,7 +768,8 @@
     } catch (e) { row.rider = { error: e.message, matches: [] }; }
     drawRows();
   }
-  var DUMPSTER = /dumpster|roll[- ]?off|toilet|porta|handwash|hand wash|trailer/i;
+  /* site services always on O; portable toilets only, not toilet partitions or accessories (installed scope; 11 Dec 2026) */
+  var DUMPSTER = { test: (function (s) { s = String(s || ''); return /dumpster|roll[- ]?off|porta[- ]?(john|let|potty)|portalet|portable toilet|temporary toilet|toilet rental|holding tank|handwash|hand[- ]wash|trailer/i.test(s) && !/partition|accessor|fixture|compartment/i.test(s); }) };
   function parseAdds(text) {
     return linesOf(text).map(function (l) { var k = l.lastIndexOf('|'); return k < 0 ? { desc: l.trim(), amount: 0 } : { desc: l.slice(0, k).trim(), amount: num(l.slice(k + 1)) }; });
   }

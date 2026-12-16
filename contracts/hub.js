@@ -170,7 +170,7 @@
   }
   /* cost types on a commitment's lines (Tiffany, 10 Dec 2026: 2507-01301 Jobsite Trailer was 01-401.S). POs are O, M or X;
      dumpsters, portable toilets, handwash stations and jobsite trailers are always O. Lines from the commitments pull. */
-  var SITE_O = /dumpster|roll[- ]?off|toilet|porta|handwash|hand wash|trailer/i;
+  var SITE_O = { test: (function (s) { s = String(s || ''); return /dumpster|roll[- ]?off|porta[- ]?(john|let|potty)|portalet|portable toilet|temporary toilet|toilet rental|holding tank|handwash|hand[- ]wash|trailer/i.test(s) && !/partition|accessor|fixture|compartment/i.test(s); }) };   // portable toilets only, not toilet partitions or accessories (11 Dec 2026)
   function typeCheck(c, ep) {
     var A = H.apd && H.apd.cm, a = null; if (!A) return null;
     Object.keys(A).some(function (k) { if (String(A[k].commitment_id) === String(c.id)) { a = A[k]; return true; } return false; });
@@ -181,7 +181,7 @@
     var bad = [];
     a.codes.forEach(function (x) {
       var t = String(x.type || '').toUpperCase(), lbl = x.code + '.' + t;
-      if (SITE_O.test((x.name || '') + ' ' + (a.title || '')) && t !== 'O') bad.push(lbl + ' should be ' + x.code + '.O (dumpsters, toilets, handwash and trailers are always O)');
+      if (SITE_O.test((x.name || '') + ' ' + (a.title || '')) && t !== 'O') bad.push(lbl + ' should be ' + x.code + '.O (dumpsters, portable toilets, handwash, holding tanks and trailers are always O)');
       else if (po && 'OMX'.indexOf(t) < 0) bad.push(lbl + ' should be O, M or X on a PO');
       else if (form === 'PSA' && t !== 'O') bad.push(lbl + ' should be ' + x.code + '.O on a PSA');
       else if (t === 'S' && form && form !== 'LF' && form !== 'SF') bad.push(lbl + ': S is only for Long Form and Short Form subcontracts');

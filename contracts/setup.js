@@ -14,6 +14,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return D().esc(s); }, money = function (v) { return D().money(v); };
   var r2 = function (v) { return Math.round(Number(v || 0) * 100) / 100; };
+  var SITE_O = (function (s) { s = String(s || ''); return /dumpster|roll[- ]?off|porta[- ]?(john|let|potty)|portalet|portable toilet|temporary toilet|toilet rental|holding tank|handwash|hand[- ]wash|trailer/i.test(s) && !/partition|accessor|fixture|compartment/i.test(s); });   // dumpsters, portable toilets, handwash, holding tanks, trailers; not toilet partitions/accessories (11 Dec 2026)
   var SKIP = /^(00|01|50|90)-/, SELF = { L: 1, T: 1, P: 1 };
   var TYPE_OPTS = [['', 'Pick…'], ['LF', 'Long Form'], ['SF', 'Short Form'], ['PSA', 'PSA'], ['POON', 'PO on site'], ['POOFF', 'PO off site']];
   var TYPE_LABEL = { LF: 'Long Form', SF: 'Short Form', PSA: 'PSA', POON: 'PO on site', POOFF: 'PO off site' };
@@ -22,6 +23,8 @@
   var REASONS = [['', 'Pick a reason…'], ['direct', 'Bought direct, invoiced to cost (e.g. HD Supply)'], ['included', 'Included in another commitment'], ['self', 'Self-performing'], ['owner', 'By owner / others'], ['removed', 'Scope removed'], ['other', 'Other']];
   var reasonText = function (r) { var n = r.notBuying || {}, o = REASONS.find(function (x) { return x[0] === n.reason; }); return (o && n.reason ? o[1] : 'No reason given') + (n.reason === 'included' && n.inRef ? ' (Ref ' + n.inRef + ')' : '') + (n.note ? ': ' + n.note : ''); };
   var live = function (r) { return r.status === 'planned' || r.status === 'ready'; };
+  /* amounts shown with commas (11 Dec 2026); typed values are read back without them */
+  var fmtN = function (v) { if (v === '' || v == null || isNaN(Number(v))) return v == null ? '' : v; return Number(v).toLocaleString('en-US', { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
   var linesSum = function (r) { return r2(r.lines.reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0)); };
   var hasAmt = function (r) { return r.amount !== '' && r.amount != null && !isNaN(Number(r.amount)); };
   /* the budget left on a code + type (budget - committed, as of the budget file) */
@@ -56,7 +59,7 @@
     /* 10 Dec 2026: dumpsters, toilets, handwash and jobsite trailers are bought on POs as O; estimating sometimes types them S */
     if (typed) Object.keys(cur.types).forEach(function (k) {
       var m = k.match(/^(\S+)\s+-\s+(.*)$/), code = m ? m[1] : k, name = m ? m[2] : '';
-      if (!/dumpster|roll[- ]?off|toilet|porta|handwash|hand wash|trailer/i.test(name)) return;
+      if (!SITE_O(name)) return;
       Object.keys(cur.types[k]).forEach(function (t) { var b = Number(cur.types[k][t][0]) || 0; if (t !== 'O' && b > 0) typeFix.push({ code: code, name: name, ctype: t, budget: r2(b) }); });
     });
     Object.keys(cur.rows).forEach(function (k) {
@@ -118,9 +121,12 @@
       if (c.placeholder) why = 'placeholder (UNUSED - AVAILABLE)' + (c.codes.length ? ' on ' + c.codes.map(function (x) { return x.code + '.' + x.type; }).join(', ') : '');
       else if (!c.codes.length) why = 'no cost codes on it yet';
       else {
-        var off = c.codes.filter(function (x) { return !inList[String(x.code).trim() + '|' + String(x.type || '').trim().toUpperCase()]; });
+        /* 11 Dec 2026: lines on the left-out codes (00/01/50/90: design PSAs, dumpsters, NPDES ...) are normal and not listed,
+           unless their cost type is wrong (Tiffany: the list was too busy) */
+        var wrongT = function (x) { var t = String(x.type || '').toUpperCase(); return (SITE_O((x.name || '') + ' ' + c.title) && t !== 'O') || (c.po && 'OMX'.indexOf(t) < 0); };
+        var off = c.codes.filter(function (x) { return !inList[String(x.code).trim() + '|' + String(x.type || '').trim().toUpperCase()] && (!SKIP.test(x.code) || wrongT(x)); });
         if (!off.length) return;
-        why = off.map(function (x) { var t = String(x.type || '').toUpperCase(), wrong = (/dumpster|roll[- ]?off|toilet|porta|handwash|hand wash|trailer/i.test((x.name || '') + ' ' + c.title) && t !== 'O') || (c.po && 'OMX'.indexOf(t) < 0); return x.code + '.' + x.type + (SKIP.test(x.code) ? ' (left out of this list)' : ' (not in the budget)') + (wrong ? ' - wrong cost type, should be ' + x.code + '.O' : ''); }).join(', ');
+        why = off.map(function (x) { return x.code + '.' + x.type + (SKIP.test(x.code) ? '' : ' (not in the budget)') + (wrongT(x) ? ' - wrong cost type, should be ' + x.code + '.O' : ''); }).join(', ');
       }
       out.push({ number: lv.number, status: lv.status, title: c.title, why: why });
     });
@@ -222,10 +228,10 @@
     var over = overPlanned(), R = D().S.ref || {}, shown = rows.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return live(x.r); });
     var lineHtml = function (r, l, j, made) {
       var k = l.code + '|' + l.ctype, ov = over[k], left = budgetLeft(l.code, l.ctype);
-      return '<div class="su-line" data-j="' + j + '"><span class="su-code">' + esc(l.code) + '.</span>' + (made ? '<span class="su-code">' + esc(l.ctype || '') + '</span>' : '<select class="su-ct" data-l="ctype" aria-label="Cost type for ' + esc(l.code) + '" title="Cost type. Only Long and Short Forms take S; PSAs are O; POs are O, M or X.">' + TYPES_CT().map(function (t) { return '<option' + (t === l.ctype ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + (TYPES_CT().indexOf(l.ctype) < 0 ? '<option selected>' + esc(l.ctype || '') + '</option>' : '') + '</select>') + ' <span class="su-nm">' + esc(l.name || '') + '</span>' +
-        '<input class="su-amt" data-l="amount" value="' + esc(l.amount) + '"' + (made ? ' disabled' : '') + ' aria-label="Amount for ' + esc(l.code) + '">' +
-        (left != null ? '<span class="su-bud" title="Budget left on this code and type (budget less what is already committed)">of ' + money(left) + '</span>' : '<span class="su-flag warn" title="This code and type have no budget in the budget file">not in budget</span>') +
-        (made ? '' : '<button class="su-x" data-su="' + (r.lines.length < 2 ? 'dropline' : 'split') + '" title="' + (r.lines.length < 2 ? 'Remove this code' : 'Move this code to its own row') + '" aria-label="' + (r.lines.length < 2 ? 'Remove ' : 'Move ') + esc(l.code) + '">' + (r.lines.length < 2 ? '×' : '↗') + '</button>' + (r.lines.length > 1 ? '<button class="su-x" data-su="dropline" title="Remove this code from the row" aria-label="Remove ' + esc(l.code) + '">×</button>' : '')) +
+      return '<div class="su-line" data-j="' + j + '"><div class="su-lh"><span class="su-code">' + esc(l.code) + '.</span>' + (made ? '<span class="su-code">' + esc(l.ctype || '') + '</span>' : '<select class="su-ct" data-l="ctype" aria-label="Cost type for ' + esc(l.code) + '" title="Cost type. Only Long and Short Forms take S; PSAs are O; POs are O, M or X.">' + TYPES_CT().map(function (t) { return '<option' + (t === l.ctype ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + (TYPES_CT().indexOf(l.ctype) < 0 ? '<option selected>' + esc(l.ctype || '') + '</option>' : '') + '</select>') + ' <span class="su-nm">' + esc(l.name || '') + '</span>' +
+        (made ? '' : '<button class="su-x" data-su="' + (r.lines.length < 2 ? 'dropline' : 'split') + '" title="' + (r.lines.length < 2 ? 'Remove this code' : 'Move this code to its own row') + '" aria-label="' + (r.lines.length < 2 ? 'Remove ' : 'Move ') + esc(l.code) + '">' + (r.lines.length < 2 ? '×' : '↗') + '</button>' + (r.lines.length > 1 ? '<button class="su-x" data-su="dropline" title="Remove this code from the row" aria-label="Remove ' + esc(l.code) + '">×</button>' : '')) + '</div><div class="su-la">' +
+        '<input class="su-amt" data-l="amount" value="' + esc(fmtN(l.amount)) + '"' + (made ? ' disabled' : '') + ' aria-label="Amount for ' + esc(l.code) + '">' +
+        (left != null ? '<span class="su-bud" title="Budget left on this code and type (budget less what is already committed)">of ' + money(left) + '</span>' : '<span class="su-flag warn" title="This code and type have no budget in the budget file">not in budget</span>') + '</div>' +
         (ov ? '<div class="su-flag warn">' + esc(l.code + (l.ctype ? '.' + l.ctype : '')) + ' is planned at ' + money(ov.amt) + ' across Refs ' + esc(ov.refs.join(', ')) + '; budget left ' + money(ov.left) + '</div>' : '') + '</div>';
     };
     var addForm = function (r) {
@@ -238,7 +244,7 @@
     var amtCell = function (r, made) {
       var sumL = linesSum(r), bud = r.lines.reduce(function (s, l) { var x = budgetLeft(l.code, l.ctype); return s + (x || 0); }, 0);
       if (made) return '<td class="num">' + money(hasAmt(r) ? r.amount : sumL) + '</td>';
-      var h = '<td class="num"><input class="su-amt su-camt" data-f="amount" value="' + (hasAmt(r) ? esc(r.amount) : '') + '" placeholder="Price" aria-label="Commitment amount (the trade partner\'s price)" title="The trade partner\'s price. Leave blank until you have it; the code lines then must add up to it.">';
+      var h = '<td class="num"><input class="su-amt su-camt" data-f="amount" value="' + (hasAmt(r) ? esc(fmtN(r.amount)) : '') + '" placeholder="Price" aria-label="Commitment amount (the trade partner\'s price)" title="The trade partner\'s price. Leave blank until you have it; the code lines then must add up to it.">';
       if (hasAmt(r)) {
         var d = r2(Number(r.amount) - sumL);
         if (Math.abs(d) > 0.005) h += '<div class="su-flag bad">Lines ' + money(sumL) + (d > 0 ? '; ' + money(d) + ' not on a cost code' : '; ' + money(-d) + ' more than the amount') + '</div>' + (r.lines.length > 1 && bud > 0 ? '<button class="su-link" data-su="spread">Split by budget</button>' : r.lines.length === 1 ? '<button class="su-link" data-su="fill">Put it on the code</button>' : '');
