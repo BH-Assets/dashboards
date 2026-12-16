@@ -35,7 +35,7 @@
 .sd-pg .bh-layout{min-height:calc(100vh - 66px)}
 .sd-pg .sd-shellmain .wrap{max-width:1400px;padding:0 32px}
 .sd-pg .sd-shellmain .endband .wrap{max-width:none}
-.sd-pg .sd-side-job{white-space:normal;line-height:1.35;text-transform:none;letter-spacing:.02em;color:#fff;padding-top:4px}
+.sd-pg .sd-side-job{display:none!important} /* job name is in the header; no menu heading (Tiffany, 16 Dec) */
 .sd-pg .bh-side-item.is-off{opacity:.4;pointer-events:none}
 /* summary band, no photo */
 .sd-sum{background:#fff;border-bottom:1px solid var(--line)}
@@ -245,7 +245,7 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
   <button class="bh-side-close" aria-label="Close menu"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2"/></svg></button>
   <a class="bh-side-item sd-tab" href="#portfolio" data-view="portfolio" data-icon="layers" title="All jobs" data-name="All jobs">All jobs<span class="bh-count" id="c-jobs"></span></a>
   <div class="bh-side-divider"></div>
-  <div class="bh-side-h sd-side-job" id="side-job">Pick a job</div>
+  <div class="sd-side-job" id="side-job" hidden></div>
   <a class="bh-side-item sd-tab sd-jobview" href="#dashboard" data-view="dashboard" data-icon="dashboard" title="Dashboard" data-name="Dashboard">Dashboard</a>
   <a class="bh-side-item sd-tab sd-jobview" href="#schedules" data-view="schedules" data-icon="list" title="Schedules" data-name="Schedules">Schedules<span class="bh-count" id="c-sched"></span></a>
   <a class="bh-side-item sd-tab sd-jobview" href="#trends" data-view="trends" data-icon="trend" title="Trends" data-name="Trends">Trends</a>
@@ -938,6 +938,11 @@ const SV_RULES=[ // name, points, scoring(m) -> 1 / 0.5 / 0, what is counted
   ["Out of sequence",6,m=>m.oos===0?1:(m.oos_p<=1.85?0.5:0),"oos"]];
 function svScoreSV(s){const m=svChecks(s);const items=SV_RULES.map(([name,pts,f,key])=>{const k=f(m);return{name,max:pts,pts:pts*k,count:key?m[key]:null};});
   return{total:Math.round(items.reduce((a,i)=>a+i.pts,0)),items,m};}
+/* Must Finish By dates as set in Schedule Validator, used until a date is entered on the desk (Tiffany, 16 Dec 2026:
+   "use those on SV for now"). Keyed by the start of the P6 project ID. RFID and McKee have none set in SV. */
+const SV_MUSTFINISH=[["MAXWELL","2026-11-04"],["FOX RUN","2027-08-04"]];
+function svMustFinish(s){const c=String((s&&s.code)||"").toUpperCase();const h=SV_MUSTFINISH.find(([k])=>c.startsWith(k));return h?h[1]:null;}
+function jobSVMustFinish(name){const j=JOBS[name];const s=j&&j.S&&j.S[0];return s?svMustFinish(s):null;}
 function spsSV(cur,prev,row,svTotal,mustFinish){ // SPS, 2025 SPS Scoring Standard
   if(!prev)return null;const days=calDays(prev.dd,cur.dd)||14,it=[];
   const add=(name,max,k,note)=>it.push({name,max,pts:max*k,note:note||""});const withC=!!mustFinish;
@@ -965,7 +970,7 @@ function metricsFor(s,prev,checks){
   {const cd=contractDateFor(CUR_BUILD);m.contractDate=cd.date;m.contractSrc=cd.src;m.conVar=cd.date&&s.finish?calDays(s.finish,cd.date):null;}
   try{const sv=svScoreSV(s);m.svScoreSV=sv.total;m.svItems=sv.items.map(i=>[i.name,i.pts,i.max,i.count]);
     if(prev){const c=svRWC(prev,s);m.rwc=c.pct;}
-    const sp=spsSV(s,prev,m,sv.total,(JOBS[CUR_BUILD]&&JOBS[CUR_BUILD].mustFinish)||null);m.spsSV=sp?sp.total:null;m.spsItems=sp?sp.items.map(i=>[i.name,i.pts,i.max,i.note]):null;}
+    const sp=spsSV(s,prev,m,sv.total,(JOBS[CUR_BUILD]&&JOBS[CUR_BUILD].mustFinish)||svMustFinish(s)||null);m.spsSV=sp?sp.total:null;m.spsItems=sp?sp.items.map(i=>[i.name,i.pts,i.max,i.note]):null;}
   catch(e){m.svScoreSV=null;m.spsSV=null;}
   return m;}
 
@@ -1134,7 +1139,7 @@ function renderSVMethod(j){
     j.rows.slice().reverse().map(x=>{const o=svr(x.dd)||{};return`<tr><td>${fmt(x.dd)}</td><td class="num">${x.svScoreSV??""}</td><td class="num">${o.svScore??""}</td><td class="num">${x.spsSV??""}</td><td class="num">${o.sps??""}</td></tr>`;}).join("");
   const pc=procoreFor(CUR),pcd=pc&&ds(pc.completion_date);
   $("svm-note").innerHTML+=pcd&&!j.mustFinish?` Procore's completion date for this job is ${fmt(pcd)}; it is used for contract variance on the Dashboard, but SPS only counts contract variance once a Must finish by date is set here, as in Schedule Validator.`:"";
-  const mf=$("svm-mf");mf.value=j.mustFinish||"";mf.onchange=async()=>{j.mustFinish=mf.value||null;rebuild(CUR);save();render();if(SP.isOn&&SP.isOn())await SP.saveTags(CUR);};}
+  const mf=$("svm-mf");mf.value=j.mustFinish||"";const svd=jobSVMustFinish(CUR);mf.title=svd&&!j.mustFinish?"Using Schedule Validator's Must Finish By ("+fmt(svd)+") until a date is set here":"";if(svd&&!j.mustFinish)$("svm-note").innerHTML+=` Using Schedule Validator's Must Finish By date, ${fmt(svd)}, until one is set here.`;mf.onchange=async()=>{j.mustFinish=mf.value||null;rebuild(CUR);save();render();if(SP.isOn&&SP.isOn())await SP.saveTags(CUR);};}
 const gaoChip=r=>`<span class="bh-chip ${/^(Fully|Substantially)/.test(r)?"is-ok":/^Partially/.test(r)?"is-warn":/^(Minimally|Not met)/.test(r)?"is-bad":""}">${esc(r)}</span>`;
 function renderGao(j){
   if(needDetail($("g-table"),j)){$("g-tabs").innerHTML="";return;}
@@ -1436,6 +1441,7 @@ function printView(){const {name}=viewTitle();$("printhead").textContent=`Bailey
    Contract date: the "Must finish by" set on the desk (also what SPS scores, as in Schedule Validator), otherwise Procore's
    project completion date from jobs_public.json (no extra Procore call). */
 function contractDateFor(name){const j=JOBS[name]||{};if(j.mustFinish)return{date:j.mustFinish,src:"Must finish by (set on the desk)"};
+  const svd=jobSVMustFinish(name);if(svd)return{date:svd,src:"Must Finish By in Schedule Validator"};
   const p=procoreFor(name);const d=p&&ds(p.completion_date);return d?{date:d,src:"Procore completion date"}:{date:null,src:""};}
 
 /* ===================== Selected path (16 Dec 2026) =====================
