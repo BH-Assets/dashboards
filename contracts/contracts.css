@@ -385,3 +385,17 @@ body.hub-page{background:#f7f5f1;margin:0}
 .su-ct{font:600 13px var(--bh-font);border:1px solid #e8e6e7;padding:1px 2px;background:#fff}
 .su-nb-acts{display:flex;gap:14px}
 .hub-fresh{font-size:12.5px;color:#484b4d;margin:0 0 8px}
+/* setup line: code, type, name and the remove/move buttons on one line; amount and budget under it (11 Dec 2026) */
+.su-line{display:block;margin:2px 0 8px}
+.su-lh,.su-la{display:flex;gap:6px;align-items:center}
+.su-lh .su-nm{flex:1 1 auto;min-width:0}
+.su-lh .su-x{margin-left:auto}
+.su-lh .su-x+.su-x{margin-left:0}
+.su-la{margin-top:2px}
+.su-amt{width:120px}
+.hub-jobhead .hub-inner{padding-bottom:20px}
+/* 16 Dec 2026: the steps are on the shared BH icon rail (body.bh-has-rail, bh-shell.css/js); the page's own rail CSS is gone.
+   The step captions (#t-prime etc., written by hub.js) stay for screen readers only. */
+.hub-rail-cap{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hub-top .bh-menu-btn{background:transparent}
+.hub-jobhead .hub-inner{padding-bottom:20px}

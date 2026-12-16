@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://contracts-api.baileyharris.com https://pay.baileyharris.com https://graph.microsoft.com https://login.microsoftonline.com https://*.sharepoint.com https://storage.procore.com https://*.procore.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; frame-src https://login.microsoftonline.com; base-uri 'self'; object-src 'none'; form-action 'self' https://login.microsoftonline.com;">
 <title>Project Hub · Bailey-Harris</title>
-<link rel="stylesheet" href="contracts.css?v=20261210j">
+<link rel="stylesheet" href="contracts.css?v=20261216d">
 <link rel="stylesheet" href="/bh-shell.css">
 <script src="/bh-shell.js" defer></script>
 </head>
-<body class="bh-page hub-page">
+<body class="bh-page hub-page bh-has-rail">
 <header class="hub-top">
+  <button class="bh-menu-btn" aria-label="Open menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" stroke="currentColor" stroke-width="2"/></svg></button>
   <a class="hub-brand" href="/" aria-label="Bailey-Harris desks"><span class="sq" aria-hidden="true"></span><span class="nm">BAILEY-HARRIS</span><span class="ds">Project Hub</span></a>
   <div class="hub-jobpick"><label for="job-q">Job</label><div class="hub-combo"><input id="job-q" role="combobox" aria-expanded="false" aria-controls="job-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Sign in to load jobs" disabled><span class="hub-combo-caret" aria-hidden="true">▾</span><ul id="job-list" role="listbox" hidden></ul></div><select id="job" hidden disabled><option>Sign in to load jobs</option></select></div>
   <div class="cd-conn hub-conn" id="conn"></div>
@@ -19,18 +20,27 @@
   <a class="hub-alldesks" href="/">All desks</a>
   <div class="bh-avatar hub-avatar" id="avatar">--</div>
 </header>
+<div class="bh-layout">
+<nav class="bh-side" aria-label="Project Hub steps">
+  <button class="bh-side-close" aria-label="Close menu"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2"/></svg></button>
+  <div class="bh-side-h">This job</div>
+  <a class="bh-side-item" data-icon="contract" href="#prime" data-view="prime" title="Step 1: Start-up, verify the prime contract" aria-current="page">Step 1: Start‑Up<small class="hub-rail-cap" id="t-prime">Verify the prime contract</small></a>
+  <a class="bh-side-item" data-icon="layers" href="#commitments" data-view="commitments" title="Step 2: Buyout, commitments">Step 2: Buyout <span class="bh-count" id="c-rows" hidden></span><small class="hub-rail-cap" id="t-commitments">Commitments</small></a>
+  <a class="bh-side-item" data-icon="receipt" href="#pay" data-view="pay" title="Step 3: Pay apps for this billing period">Step 3: Pay Apps<small class="hub-rail-cap" id="t-pay">This period</small></a>
+  <a class="bh-side-item" data-icon="mail" href="#email" data-view="email" title="Step 4: Monthly reminder email">Step 4: Reminders<small class="hub-rail-cap" id="t-email">Monthly reminder</small></a>
+  <div class="bh-rail-foot">
+    <button class="bh-side-item bh-desks-btn" data-icon="desks" aria-expanded="false" aria-controls="bh-desks">Desks</button>
+    <div class="bh-rail-flyout" id="bh-desks" hidden></div>
+  </div>
+</nav>
+<button class="bh-scrim" aria-label="Close menu"></button>
+<div class="bh-main">
 <section class="hub-jobhead">
   <div class="hub-inner">
     <div class="hub-titlerow">
       <div class="hub-titleblock"><div class="hub-kick" id="hub-kick">PROJECT HUB</div><h1 id="hub-title">Pick a job</h1></div>
       <dl class="hub-sum" id="hub-sum" hidden></dl>
     </div>
-    <nav class="hub-tabs" aria-label="Hub steps">
-      <a href="#prime" data-view="prime" aria-current="page"><span class="n">1</span><span><b>Start-up</b><small id="t-prime">Verify the prime contract</small></span></a>
-      <a href="#commitments" data-view="commitments"><span class="n">2</span><span><b>Buyout <span class="bh-count" id="c-rows" hidden></span></b><small id="t-commitments">Commitments</small></span></a>
-      <a href="#pay" data-view="pay"><span class="n">3</span><span><b>Pay apps</b><small id="t-pay">This period</small></span></a>
-      <a href="#email" data-view="email"><span class="n">4</span><span><b>Reminder email</b><small id="t-email">Monthly reminder</small></span></a>
-    </nav>
   </div>
 </section>
 <main class="hub-mainwrap">
@@ -64,7 +74,7 @@
       <div class="cd-head">
         <div>
           <div class="bh-section-title">New commitments</div>
-          <p class="bh-caption" id="cm-caption">Fill the <a href="bulk-template.xlsx?v=20261210j" download="Prime Contract Validator - bulk template.xlsx">bulk template</a>, upload it, add any own Attachment B files, sign off the warnings once, then create. Commitments land in Procore as Drafts for you to review before sending. To change Drafts already in Procore, put their number in the Commitment # column and upload again (you see what each row changes before anything is applied), or use Edit this Draft on the Buyout tab.</p>
+          <p class="bh-caption" id="cm-caption">Fill the <a href="bulk-template.xlsx?v=20261216d" download="Prime Contract Validator - bulk template.xlsx">bulk template</a>, upload it, add any own Attachment B files, sign off the warnings once, then create. Commitments land in Procore as Drafts for you to review before sending. To change Drafts already in Procore, put their number in the Commitment # column and upload again (you see what each row changes before anything is applied), or use Edit this Draft on the Buyout tab.</p>
         </div>
         <div class="cd-actions cd-actions-stack">
           <div class="cd-actions">
@@ -126,16 +136,18 @@
       </div>
     </section>
 </main>
+</div>
+</div>
 
 <script src="/msal-browser.min.js"></script>
 <script src="jszip.min.js"></script>
 <script src="pdf.min.js"></script>
-<script src="contracts-docs.js?v=20261210j"></script>
-<script src="payapp-read.js?v=20261210j"></script>
-<script src="payapp-g.js?v=20261210j"></script>
-<script src="contracts.js?v=20261210j"></script>
-<script src="reminder-email.js?v=20261210j"></script>
-<script src="hub.js?v=20261210j"></script>
-<script src="setup.js?v=20261210j"></script>
+<script src="contracts-docs.js?v=20261216d"></script>
+<script src="payapp-read.js?v=20261216d"></script>
+<script src="payapp-g.js?v=20261216d"></script>
+<script src="contracts.js?v=20261216d"></script>
+<script src="reminder-email.js?v=20261216d"></script>
+<script src="hub.js?v=20261216d"></script>
+<script src="setup.js?v=20261216d"></script>
 </body>
 </html>
