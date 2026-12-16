@@ -33,16 +33,10 @@
 .sd-pg .bh-header.sd-head{position:sticky;top:0;z-index:40;padding:14px 32px}
 .sd-pg .bh-logo{height:30px;width:auto;display:block}
 .sd-pg .bh-layout{min-height:calc(100vh - 66px)}
-.sd-pg .sd-side{flex-basis:188px;position:sticky;top:66px;align-self:flex-start;height:calc(100vh - 66px);overflow-y:auto;padding:12px 0 16px;gap:0}
-.sd-pg .sd-side .bh-side-item{min-height:32px;font-size:13px;border-bottom:0!important;padding:0 14px;gap:9px}
-.sd-pg .sd-side .bh-side-item::before{width:7px;height:7px}
-.sd-pg .sd-side .bh-side-h{padding:0 14px 4px;font-size:10px;margin-top:12px!important;color:#9a9799}
-.sd-pg .sd-side .sd-side-help{margin-top:auto;font-size:12px;color:#c9c6c7!important}
-.sd-pg .sd-side .bh-count{background:transparent;color:inherit;font-size:12px;padding:0}
-.sd-pg .sd-side-job{color:#fff!important;font-size:10.5px;letter-spacing:.05em;line-height:1.3;white-space:normal;margin-top:14px!important;padding-top:12px!important;border-top:1px solid #484b4d}
-.sd-pg .sd-jobviews.is-off .bh-side-item{opacity:.45;pointer-events:none}
 .sd-pg .sd-shellmain .wrap{max-width:1400px;padding:0 32px}
 .sd-pg .sd-shellmain .endband .wrap{max-width:none}
+.sd-pg .sd-side-job{white-space:normal;line-height:1.35;text-transform:none;letter-spacing:.02em;color:#fff;padding-top:4px}
+.sd-pg .bh-side-item.is-off{opacity:.4;pointer-events:none}
 /* summary band, no photo */
 .sd-sum{background:#fff;border-bottom:1px solid var(--line)}
 .sd-sum-row{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;flex-wrap:wrap;padding-top:22px!important;padding-bottom:22px!important}
@@ -66,22 +60,8 @@ body.sd-port .sd-basebox,body.sd-port #files,body.sd-port #svopen,body.sd-port #
 .sd-tool:first-child{border-left:0}
 .sd-tool:hover{color:var(--ink);background:var(--cream)}
 .sd-tool[aria-pressed="true"]{color:var(--ink);background:var(--cream)}
-@media (max-width:960px){.sd-pg .sd-side{position:fixed;top:0;height:auto}.sd-pg .bh-header.sd-head{padding:12px 16px}.sd-pg .sd-shellmain .wrap{padding:0 16px}.sd-tools{margin-left:0}}
-@media print{.bh-header,.bh-side,.bh-scrim,.sd-sum{display:none!important}.bh-layout{display:block}}
-/* ===== Icon rail (16 Dec 2026), after the Equipment desk's menu ===== */
-body.sd-pg nav.sd-rail{flex:0 0 76px;width:76px;max-width:76px;padding:8px 0 10px;gap:0;align-items:stretch}
-body.sd-pg nav.sd-rail .sd-rail-i{flex-direction:column;justify-content:center;gap:4px;min-height:58px;padding:6px 4px;font-size:11px;font-weight:500;text-align:center;line-height:1.15;position:relative;color:#e8e6e7!important}
-body.sd-pg nav.sd-rail .sd-rail-i::before{display:none}
-body.sd-pg nav.sd-rail .sd-rail-i svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
-body.sd-pg nav.sd-rail .sd-rail-i:hover{background:#2c2828}
-body.sd-pg nav.sd-rail .sd-rail-i[aria-current]{background:#2c2828;color:#fff!important;font-weight:700}
-body.sd-pg nav.sd-rail .sd-rail-i[aria-current]::after{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;background:var(--red)}
-body.sd-pg nav.sd-rail .sd-rail-n{position:absolute;top:6px;right:10px;margin:0;font-size:9.5px;font-weight:700;background:#484b4d;color:#fff;padding:0 4px;min-width:14px;line-height:15px;border-radius:0}
-body.sd-pg nav.sd-rail .sd-rail-n:empty{display:none}
-body.sd-pg nav.sd-rail .sd-rail-sep{height:1px;background:#3a3636;margin:6px 14px}
-body.sd-pg nav.sd-rail .sd-side-help{margin-top:auto}
-body.sd-pg nav.sd-rail .sd-jobviews.is-off .sd-rail-i{opacity:.35;pointer-events:none}
-@media (max-width:960px){body.sd-pg nav.sd-rail{width:96px;flex-basis:96px;height:100vh;overflow-y:auto}}
+@media (max-width:960px){.sd-pg .bh-header.sd-head{padding:12px 16px}.sd-pg .sd-shellmain .wrap{padding:0 16px}.sd-tools{margin-left:0}}
+@media print{.bh-header,.bh-side,.bh-scrim,.sd-sum{display:none!important}.bh-layout{display:block}body.bh-has-rail{padding-left:0!important}}
 
 @media print{
   header.lh,.hero,.sd-nav,.sd-loader,.endband,.sd-tabs,.bh-topbar,#empty{display:none!important}
@@ -204,7 +184,7 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
 .sd-tab{display:flex;align-items:center;gap:8px;padding:16px 12px 13px;font-size:14px;font-weight:500;color:var(--ink)!important;text-decoration:none;border-bottom:3px solid transparent;white-space:nowrap}
 .sd-tab:hover{border-bottom-color:var(--line)}
 .sd-tab[aria-current]{font-weight:700;border-bottom-color:var(--red)}
-.sd-tab .bh-count{font-size:11px;font-weight:700;background:var(--line);padding:1px 6px}
+.sd-tab .bh-count{font-size:13px}
 .sd-tab-sep{width:1px;background:var(--line);margin:12px 10px}
 .sd-tab-job{align-self:center;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);white-space:nowrap;padding-right:4px}
 .sd-tab.is-help{margin-left:auto}
@@ -249,7 +229,7 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
 <link rel="stylesheet" href="/bh-shell.css">
 <script src="/bh-shell.js" defer></script>
 </head>
-<body class="bh-page sd-pg">
+<body class="bh-page bh-has-rail sd-pg">
 <div class="bh-topbar"></div>
 <header class="bh-header sd-head">
   <button class="bh-menu-btn" aria-label="Open menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" stroke="currentColor" stroke-width="2"/></svg></button>
@@ -261,26 +241,27 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
   <div class="bh-avatar">TB</div>
 </header>
 <div class="bh-layout">
-<nav class="bh-side sd-side sd-rail" aria-label="Schedule Desk sections">
+<nav class="bh-side sd-side" aria-label="Schedule Desk sections">
   <button class="bh-side-close" aria-label="Close menu"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2"/></svg></button>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#portfolio" data-view="portfolio" title="All jobs" data-name="All jobs"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="6"/><rect x="11" y="3" width="6" height="6"/><rect x="3" y="11" width="6" height="6"/><rect x="11" y="11" width="6" height="6"/></svg><span class="sd-rail-l">All jobs</span><span class="bh-count sd-rail-n" id="c-jobs"></span></a>
-  <div class="sd-rail-sep"></div>
-  <div class="bh-side-h sd-side-job" id="side-job" hidden>Pick a job</div>
-  <div class="sd-jobviews" id="jobviews">
-  <a class="bh-side-item sd-tab sd-rail-i" href="#dashboard" data-view="dashboard" title="Dashboard" data-name="Dashboard"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17V9m5 8V3m5 14v-6m4 6V6"/></svg><span class="sd-rail-l">Dashboard</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#schedules" data-view="schedules" title="Schedules" data-name="Schedules"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="14"/><path d="M7 7h6M7 10h6M7 13h4"/></svg><span class="sd-rail-l">Schedules</span><span class="bh-count sd-rail-n" id="c-sched"></span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#trends" data-view="trends" title="Trends" data-name="Trends"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l5-5 3 3 6-7"/><path d="M13 6h4v4"/></svg><span class="sd-rail-l">Trends</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#quality" data-view="quality" title="DCMA 14-point" data-name="DCMA 14-point"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14"/><path d="M6.5 10l2.5 2.5 4.5-5"/></svg><span class="sd-rail-l">DCMA</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#gao" data-view="gao" title="GAO best practices" data-name="GAO best practices"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l6 2.5v4.5c0 3.5-2.6 6-6 7-3.4-1-6-3.5-6-7V5.5z"/></svg><span class="sd-rail-l">GAO</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#execution" data-view="execution" title="Execution" data-name="Execution"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8.5 7l4 3-4 3z"/></svg><span class="sd-rail-l">Execution</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#compare" data-view="compare" title="Compare updates" data-name="Compare updates"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h10l-3-3M16 14H6l3 3"/></svg><span class="sd-rail-l">Compare</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#paths" data-view="paths" title="Paths" data-name="Paths"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="15" cy="15" r="2"/><path d="M7 5h4a3 3 0 010 6H9a3 3 0 000 6h4"/></svg><span class="sd-rail-l">Paths</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#milestones" data-view="milestones" title="Milestones" data-name="Milestones"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 17V3m0 1h10l-2 3.5 2 3.5H5"/></svg><span class="sd-rail-l">Milestones</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#lookahead" data-view="lookahead" title="Activity lookahead" data-name="Activity lookahead"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span class="sd-rail-l">Lookahead</span></a>
-  <a class="bh-side-item sd-tab sd-rail-i" href="#activity" data-view="activity" title="Activity detail" data-name="Activity detail"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17h14M5 14V9m4 5V5m4 9v-3"/></svg><span class="sd-rail-l">Activities</span></a>
-  
+  <a class="bh-side-item sd-tab" href="#portfolio" data-view="portfolio" data-icon="layers" title="All jobs" data-name="All jobs">All jobs<span class="bh-count" id="c-jobs"></span></a>
+  <div class="bh-side-divider"></div>
+  <div class="bh-side-h sd-side-job" id="side-job">Pick a job</div>
+  <a class="bh-side-item sd-tab sd-jobview" href="#dashboard" data-view="dashboard" data-icon="dashboard" title="Dashboard" data-name="Dashboard">Dashboard</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#schedules" data-view="schedules" data-icon="list" title="Schedules" data-name="Schedules">Schedules<span class="bh-count" id="c-sched"></span></a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#trends" data-view="trends" data-icon="trend" title="Trends" data-name="Trends">Trends</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#quality" data-view="quality" data-icon="check" title="DCMA 14-point" data-name="DCMA 14-point">DCMA 14-point</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#gao" data-view="gao" data-icon="shield" title="GAO best practices" data-name="GAO best practices">GAO best practices</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#execution" data-view="execution" data-icon="pulse" title="Execution" data-name="Execution">Execution</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#compare" data-view="compare" data-icon="compare" title="Compare updates" data-name="Compare updates">Compare updates</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#paths" data-view="paths" data-icon="path" title="Paths" data-name="Paths">Paths</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#milestones" data-view="milestones" data-icon="milestone" title="Milestones" data-name="Milestones">Milestones</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#lookahead" data-view="lookahead" data-icon="calendar" title="Activity lookahead" data-name="Activity lookahead">Lookahead</a>
+  <a class="bh-side-item sd-tab sd-jobview" href="#activity" data-view="activity" data-icon="chart" title="Activity detail" data-name="Activity detail">Activities</a>
+  <div class="bh-rail-foot">
+    <a class="bh-side-item sd-tab" href="#about" data-view="about" data-icon="help" title="About the scores" data-name="About the scores">About the scores</a>
+    <button class="bh-side-item bh-desks-btn" data-icon="desks" aria-expanded="false" aria-controls="bh-desks">Desks</button>
+    <div class="bh-rail-flyout" id="bh-desks" hidden></div>
   </div>
-  <a class="bh-side-item sd-tab sd-rail-i sd-side-help" href="#about" data-view="about" title="About the scores" data-name="About the scores"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 113 1.7c-.7.4-1 .9-1 1.6M10 14h.01"/></svg><span class="sd-rail-l">About</span></a>
 </nav>
 <button class="bh-scrim" aria-label="Close menu"></button>
 <div class="bh-main sd-shellmain">
@@ -615,7 +596,7 @@ function schedule(txt,fileName){
   if(!projects.length) throw new Error(fileName+": no PROJECT table");
   const n={};tasks.forEach(r=>n[r.proj_id]=(n[r.proj_id]||0)+1);
   const P=projects.slice().sort((a,b)=>(n[b.proj_id]||0)-(n[a.proj_id]||0))[0];
-  const s={file:fileName,P,code:P.proj_short_name,dd:ds(P.last_recalc_date||P.next_data_date)};
+  const s={file:fileName,P,code:P.proj_short_name,dd:ds(P.last_recalc_date||P.next_data_date),ddt:String(P.last_recalc_date||P.next_data_date||"").slice(0,16)};
   s.cal={};s.calRaw={};s.calName={};(t.CALENDAR||[]).forEach(c=>{s.cal[c.clndr_id]=+c.day_hr_cnt||8;s.calRaw[c.clndr_id]=parseCal(c.clndr_data||"");s.calName[c.clndr_id]=c.clndr_name||c.clndr_id;});
   s.projCal=P.clndr_id;s.workdays=(a,b)=>calWorkdays(s.calRaw[s.projCal],a,b);
   s.wbs={};(t.PROJWBS||[]).forEach(w=>s.wbs[w.wbs_id]=w);
@@ -743,6 +724,10 @@ function cls(s,r){if(r.driving_path_flag==="Y")return"Critical";const f=s.tf(r);
 const STATUS={TK_NotStart:"Not started",TK_Active:"Active",TK_Complete:"Complete"};
 function execution(c,p){
   const lo=p.dd,hi=c.dd,W=x=>x&&x>=lo&&x<hi,st=[],fi=[];
+  // a planned start counts up to and including the later data date AND TIME: a task due to start at 08:00 on a data date of
+  // 08:00 is in the window; with a 00:00 data date it isn't. Found from SV's lists for Maxwell 11/18→12/02/2025 (ROOFM-000) and
+  // RFID 8/31→9/14/2026 (ROOF-040, STRO-020); keeps WSCC, Comer, Fox Run and McKee exact. 16 Dec 2026
+  const hiT=c.ddt||hi,WS=x=>{const d=ds(x);return !!d&&d>=lo&&String(x).slice(0,16)<=hiT;};
   Object.values(p.tasks).forEach(r=>{
     if(!WORK.has(r.task_type)||p.done(r))return;
     const u=c.byCode[r.task_code];
@@ -752,7 +737,7 @@ function execution(c,p){
     // remaining planned start AND planned finish both in the window. An actual start after the data date (bad data) counts the same.
     // Found from SV's activity lists: WSCC 3/04→3/18 and 6/22→7/08 (MECHA2-090), Fox Run 6/15→6/29 and 7/13→7/27 (DEMO-020, SITE-090 left out:
     // planned finish after the window). 15 Dec 2026
-    if(W(ds(r.early_start_date))&&(r.status_code==="TK_NotStart"||(r.status_code==="TK_Active"&&ds(r.act_start_date)>=lo&&W(ds(r.early_end_date)))))st.push({...row,ok:!!(u&&u.act_start_date)});
+    if(WS(r.early_start_date)&&(r.status_code==="TK_NotStart"||(r.status_code==="TK_Active"&&ds(r.act_start_date)>=lo&&W(ds(r.early_end_date)))))st.push({...row,ok:!!(u&&u.act_start_date)});
     if(W(ds(r.early_end_date)))fi.push({...row,ok:!!(u&&c.done(u))});});
   const sum=a=>{const o={all:[a.length,a.filter(x=>x.ok).length]};["Critical","Near critical","Non-critical"].forEach(k=>{const b=a.filter(x=>x.cls===k);o[k]=[b.length,b.filter(x=>x.ok).length];});return o;};
   const tot=st.length+fi.length,ok=st.filter(x=>x.ok).length+fi.filter(x=>x.ok).length;
@@ -858,7 +843,7 @@ function pctComplete(s){let tot=0,done=0;Object.values(s.tasks).forEach(r=>{if(!
 function changePct(c,p){ // Schedule Validator's Change %: relationships added + deleted, as a share of the earlier update's relationships (matched 55 of 56 update pairs)
   const pairs=s=>new Set(s.rels.map(r=>s.tasks[r.pred_task_id].task_code+"\u0001"+s.tasks[r.task_id].task_code));
   const P=pairs(p),C=pairs(c);if(!P.size)return null;let n=0;C.forEach(k=>{if(!P.has(k))n++;});P.forEach(k=>{if(!C.has(k))n++;});
-  return Math.round(100*n/P.size);}
+  return Math.min(100,Math.round(100*n/P.size));} // SV caps it at 100 (RFID 3/23/2026: 173 → 100)
 /* Critical path slip, matched to Schedule Validator on 56 of 56 update pairs (WSCC 25HV001 + Comer Hall 25AU010, Nov 2026).
    Earlier update: activities on P6's driving (longest) path, not complete, planned to be under way at the later data date
    (early start <= later data date <= early finish). If any are still on the driving path in the later update, take the one
@@ -907,7 +892,7 @@ function svChecks(s){
   L.openstart=op.filter(r=>!MS.has(r.task_type)&&!P_(r).some(q=>q.pred_type==="PR_FS"||q.pred_type==="PR_SS"));
   L.openfinish=op.filter(r=>!MS.has(r.task_type)&&!S_(r).some(q=>q.pred_type==="PR_FS"||q.pred_type==="PR_FF"));
   const HARD_SV=new Set(["CS_MSO","CS_MEO","CS_MANDSTART","CS_MANDFIN"]),SOFT_SV=new Set(["CS_MSOA","CS_MEOA","CS_MSOB","CS_MEOB"]);
-  L.hard=op.filter(r=>HARD_SV.has(r.cstr_type)||HARD_SV.has(r.cstr_type2));
+  L.hard=op.filter(r=>!MS.has(r.task_type)&&(HARD_SV.has(r.cstr_type)||HARD_SV.has(r.cstr_type2)));
   L.soft=op.filter(r=>SOFT_SV.has(r.cstr_type)||SOFT_SV.has(r.cstr_type2));
   L.fslag=openRel.filter(q=>q.pred_type==="PR_FS"&&lag(q)>0);
   L.neglag=openRel.filter(q=>lag(q)<0);
@@ -921,33 +906,34 @@ function svChecks(s){
     const last=ps.map(p=>xdt(p.act_end_date)).sort((a,b)=>b-a)[0];return busdays(last,DD)>=5;});
   L.invalid=op.filter(r=>{const a=xdt(r.act_start_date),f=xdt(r.act_end_date);if((a&&a>DD)||(f&&f>DD))return true;
     const es=xdt(r.early_start_date),ef=xdt(r.early_end_date);return (r.status_code==="TK_NotStart"&&es&&es<DD)||(ef&&ef<DD);});
-  L.crit=op.filter(r=>r.driving_path_flag==="Y");
+  L.crit=op.filter(r=>r.driving_path_flag==="Y"&&!MS.has(r.task_type));
   L.negf=op.filter(r=>s.tf(r)!==null&&s.tf(r)<0&&r.task_type!=="TT_FinMile");
   const avgTies=2*s.rels.length/N;L.hot=op.filter(r=>P_(r).length>=3*avgTies);
   const lastEF=op.map(r=>xdt(r.early_end_date)).filter(Boolean).sort((a,b)=>b-a)[0],remD=lastEF?busdays(DD,lastEF):0;
+  {const ps=xdt(s.P.plan_start_date),pd=ps&&lastEF?busdays(ps,lastEF):0;L.longdur=op.filter(r=>!MS.has(r.task_type)&&pd>0&&(+r.target_drtn_hr_cnt||0)/8>0.1*pd);}
   L.hifl=op.filter(r=>s.tf(r)!==null&&s.tf(r)>0.5*remD);
   const m={n,N,lists:L};Object.entries(L).forEach(([k,v])=>{m[k]=v.length;m[k+"_p"]=n?100*v.length/n:0;m[k+"_P"]=N?100*v.length/N:0;});
-  m.ssff_P=s.rels.length?100*s.rels.filter(q=>q.pred_type==="PR_SS"||q.pred_type==="PR_FF").length/s.rels.length:0;
-  m.ties=N?2*s.rels.length/N:0;return m;}
+  m.fslrel=openRel.length?100*L.fslag.length/openRel.length:0;m.neglagRel=openRel.length?100*L.neglag.length/openRel.length:0;m.ssff_P=s.rels.length?100*s.rels.filter(q=>q.pred_type==="PR_SS"||q.pred_type==="PR_FF").length/s.rels.length:0;
+  m.ties=N?2*s.rels.length/N:0;m.ties2=n?2*openRel.length/n:0;return m;}
 const band=(v,full,half)=>v<=full?1:(v<=half?0.5:0);
 const SV_RULES=[ // name, points, scoring(m) -> 1 / 0.5 / 0, what is counted
   ["Missing predecessor logic",8,m=>m.nopred<=1?1:(m.nopred_p<=5?0.5:0),"nopred"],
-  ["Missing successor logic",12,m=>m.nosucc<=1?1:(m.nosucc_p<=5?0.5:0),"nosucc"],
-  ["Open finishes",6,m=>m.openfinish<=1?1:(m.openfinish_p<=5?0.5:0),"openfinish"],
+  ["Missing successor logic",12,m=>m.nosucc<=1?1:(m.nosucc<=5?0.5:0),"nosucc"],
+  ["Open finishes",6,m=>m.openfinish<=1?1:(m.openfinish<=10?0.5:0),"openfinish"],
   ["Open starts",2,m=>m.openstart<=1?1:(m.openstart<=10?0.5:0),"openstart"],
-  ["Negative lags",6,m=>band(m.neglag_P,2.2,5),"neglag"],
-  ["Finish-to-start relationships with lag",6,m=>band(m.fslag_p,5,10),"fslag"],
+  ["Negative lags",6,m=>band(m.neglagRel,1,5),"neglag"],
+  ["Finish-to-start relationships with lag",6,m=>band(m.fslrel,1,3),"fslag"],
   ["Share of SS and FF relationships",2,m=>band(m.ssff_P,15,25),null],
   ["Riding the data date",8,m=>band(m.ride_p,1,3),"ride"],
   ["Hard constraints",8,m=>band(m.hard_p,1,5),"hard"],
   ["Soft constraints",2,m=>band(m.soft_P,1.1,3.3),"soft"],
   ["Total float over 50% of remaining duration",2,m=>band(m.hifl_p,4.55,9.5),"hifl"],
   ["Negative float",2,m=>m.negf===0?1:(m.negf_p<=7.5?0.5:0),"negf"],
-  ["Durations over 10% of project duration",4,m=>1,null],
+  ["Durations over 10% of project duration",4,m=>band(m.longdur_p,3,10),"longdur"],
   ["Invalid dates",8,m=>m.invalid===0?1:(m.invalid_P<=1?0.5:0),"invalid"],
-  ["Critical path share",6,m=>band(m.crit_P,10,20),"crit"],
+  ["Critical path share",6,m=>band(m.crit_p,15,30),"crit"],
   ["Near-critical share",6,m=>1,null],
-  ["Number of logic ties",2,m=>band(m.ties,4,4),null],
+  ["Number of logic ties",2,m=>band(m.ties2,2,5),null],
   ["Network hotspots",4,m=>band(m.hot_P,2,5),"hot"],
   ["Out of sequence",6,m=>m.oos===0?1:(m.oos_p<=1.85?0.5:0),"oos"]];
 function svScoreSV(s){const m=svChecks(s);const items=SV_RULES.map(([name,pts,f,key])=>{const k=f(m);return{name,max:pts,pts:pts*k,count:key?m[key]:null};});
@@ -1653,7 +1639,7 @@ function syncChrome(){ // header sub-line, job box and job menu state follow the
   $("desk-sub").textContent=port?(VIEW==="about"?"About the scores":"All jobs"):(CUR||"Pick a job");
   if(document.activeElement!==$("jobname")){$("jobname").value=VIEW==="portfolio"?"":(CUR||"");}
   $("jobname").placeholder=VIEW==="portfolio"?"All jobs · type a job number or name to open one":"Type a job number or name";
-  $("side-job").textContent=CUR?(port?"Last opened · ":"Job · ")+CUR:"Pick a job";$("jobviews").classList.toggle("is-off",!CUR);document.body.classList.toggle("sd-port",VIEW==="portfolio");}
+  $("side-job").textContent=CUR?(port?"Last opened · ":"Job · ")+CUR:"Pick a job";document.querySelectorAll(".sd-jobview").forEach(e=>e.classList.toggle("is-off",!CUR));document.body.classList.toggle("sd-port",VIEW==="portfolio");}
 function guessJob(s){return(s.code||s.file).replace(/[-_ ]*(UPDATE|UPD|BASE(LINE)?|REV|R\d).*$/i,"").trim()||s.file;}
 async function load(files,jobName,tag){
   const errs=[],touched=new Set(),up={},skipped=[];
