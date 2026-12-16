@@ -58,6 +58,7 @@
 .sd-pg .sd-loader .wrap{align-items:center;padding-top:12px;padding-bottom:12px}
 .sd-pg .sd-addbtn{min-height:42px}
 .sd-pg .sd-addnote{flex:1 1 260px;font-size:12px}
+.sd-howto{margin:8px 0 10px;padding-left:20px;font-size:13.5px}.sd-howto li{margin:4px 0}
 .sd-filelist{flex-basis:100%}.sd-filelist summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--muted);padding:4px 0}.sd-filelist div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 body.sd-port .sd-basebox,body.sd-port #files,body.sd-port #svopen,body.sd-port #svpanel{display:none!important}
 .sd-tools{display:flex;align-items:center;margin-left:auto;border:1px solid var(--line);background:#fff}
@@ -268,6 +269,9 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
   <a class="bh-side-item sd-tab sd-rail-i" href="#compare" data-view="compare" title="Compare updates" data-name="Compare updates"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h10l-3-3M16 14H6l3 3"/></svg><span class="sd-rail-l">Compare</span></a>
   <a class="bh-side-item sd-tab sd-rail-i" href="#paths" data-view="paths" title="Paths" data-name="Paths"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="15" cy="15" r="2"/><path d="M7 5h4a3 3 0 010 6H9a3 3 0 000 6h4"/></svg><span class="sd-rail-l">Paths</span></a>
   <a class="bh-side-item sd-tab sd-rail-i" href="#milestones" data-view="milestones" title="Milestones" data-name="Milestones"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 17V3m0 1h10l-2 3.5 2 3.5H5"/></svg><span class="sd-rail-l">Milestones</span></a>
+  <a class="bh-side-item sd-tab sd-rail-i" href="#lookahead" data-view="lookahead" title="Activity lookahead" data-name="Activity lookahead"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span class="sd-rail-l">Lookahead</span></a>
+  <a class="bh-side-item sd-tab sd-rail-i" href="#activity" data-view="activity" title="Activity detail" data-name="Activity detail"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17h14M5 14V9m4 5V5m4 9v-3"/></svg><span class="sd-rail-l">Activities</span></a>
+  
   </div>
   <a class="bh-side-item sd-tab sd-rail-i sd-side-help" href="#about" data-view="about" title="About the scores" data-name="About the scores"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 113 1.7c-.7.4-1 .9-1 1.6M10 14h.01"/></svg><span class="sd-rail-l">About</span></a>
 </nav>
@@ -318,6 +322,13 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
     <div class="sd-wrap" id="views" hidden>
       <!-- PORTFOLIO -->
       <section data-panel="portfolio">
+        <div class="sd-grid" style="margin-bottom:24px">
+          <div class="bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Needs attention</h2><span class="bh-caption">Click a job to open it</span></div>
+            <div class="bh-table-wrap"><table class="bh-table" id="p-attn"></table></div>
+            <div class="sd-note">Flags: no update in 30 days, finish slip of 7+ days or critical path slip of 10+ days in the last update, execution under 50%, forecast past the contract date, BH Quality under 70, SPS (SV method) under 60.</div></div>
+          <div class="bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Ranking</h2><span class="bh-caption">Latest update, by SPS (SV method)</span></div>
+            <div class="bh-table-wrap"><table class="bh-table" id="p-rank"></table></div></div>
+        </div>
         <div class="sd-grid">
           <div class="bh-panel">
             <div class="sd-panel-h"><h2 class="bh-section-title">Statistics</h2><span class="bh-caption">Latest update of each job</span></div>
@@ -401,7 +412,7 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
       <section data-panel="quality" hidden>
         <div class="sd-tabs" id="q-tabs"></div>
         <h2 class="bh-section-title" id="q-title">DCMA 14-point assessment</h2>
-        <p class="bh-caption">Open activities only. Click a row to see the activities behind it. Points: 100 at target, falling to 0 at the "zero at" value in About BH scores. The BH Quality Score is the weighted average of the points.</p>
+        <p class="bh-caption">Open activities only. Click a row to see the activities behind it. Points: 100 at target, falling to 0 at the "zero at" value in About the scores. The BH Quality Score is the weighted average of the points.</p>
         <div class="bh-table-wrap"><table class="bh-table" id="q-table"></table></div>
         <h2 class="bh-section-title sd-section">Other checks</h2>
         <p class="bh-caption">Not part of DCMA 14 and not in the BH Quality Score. Used as evidence for the GAO best practices.</p>
@@ -434,9 +445,16 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
             <div class="sd-note" id="x-note"></div>
           </div>
           <div class="bh-panel">
-            <div class="sd-panel-h"><h2 class="bh-section-title">Compared with Schedule Validator</h2></div>
-            <div class="bh-table-wrap"><table class="bh-table" id="x-sv"></table></div>
-            <div class="sd-note" id="x-svnote"></div>
+            <div class="sd-panel-h"><h2 class="bh-section-title">How execution is measured</h2></div>
+            <p>Execution asks one question: <strong>did the work the last update planned for this period actually happen?</strong></p>
+            <ol class="sd-howto">
+              <li>Take the earlier update and the period up to the next update's data date.</li>
+              <li>List the tasks the earlier update planned to <strong>start</strong> in that period, and the tasks it planned to <strong>finish</strong> in it. Tasks already complete, milestones and level-of-effort are left out. A task already under way counts as a planned start only if its planned finish also falls in the period.</li>
+              <li>Check the later update: a planned start counts as executed if the task has started; a planned finish counts if the task is complete.</li>
+              <li>Execution index = executed ÷ planned, starts and finishes together. 70% or more is good; under 50% is poor.</li>
+            </ol>
+            <p class="bh-caption">Tasks that started or finished without being planned for the period are listed under Unplanned work and don't count either way. The rule gives the same result as Schedule Validator's execution score on every update tested (WSCC, Comer Hall, Fox Run).</p>
+            <div hidden><table id="x-sv"></table><div id="x-svnote"></div></div>
           </div>
         </div>
         <div class="sd-section"><h2 class="bh-section-title" id="fs-title">Tasks failed to start</h2><div class="bh-table-wrap"><table class="bh-table" id="x-fs"></table></div></div>
@@ -478,8 +496,29 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
           <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Execution trends</h2><span class="bh-caption">Execution index and change % by update</span></div><div id="t-exec"></div></div>
           <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Critical path trends</h2><span class="bh-caption">From P6's driving path in each update</span></div><div id="t-cp"></div></div>
           <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Milestone trends</h2><span class="bh-caption">Days moved, by update</span></div><div id="t-ms"></div></div>
+          <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">SV Score trends</h2><span class="bh-caption">SV method, and Schedule Validator's own where pasted</span></div><div id="t-svs"></div></div>
+          <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Technical trends</h2><span class="bh-caption">Check counts by update</span></div><div id="t-tech"></div></div>
         </div>
         <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Critical path by update</h2></div><div class="bh-table-wrap"><table class="bh-table" id="t-cptab"></table></div></div>
+      </section>
+
+      <section data-panel="lookahead" hidden>
+        <div class="sd-cmpbar" id="la-pick"></div>
+        <h2 class="bh-section-title" id="la-head"></h2>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title" id="la-sth">To start</h2><span class="bh-caption">Not started, planned to start in the window (or already late)</span></div><div class="bh-table-wrap"><table class="bh-table" id="la-st"></table></div></div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title" id="la-fih">To finish</h2><span class="bh-caption">Open, planned to finish in the window</span></div><div class="bh-table-wrap"><table class="bh-table" id="la-fi"></table></div></div>
+      </section>
+
+      <section data-panel="activity" hidden>
+        <div class="sd-cmpbar" id="ad-pick"></div>
+        <div class="bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Current progress</h2></div><div class="sd-tiles" id="ad-prog"></div></div>
+        <div class="sd-grid sd-section">
+          <div class="bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Duration analysis</h2><span class="bh-caption">Original durations of tasks</span></div><div id="ad-dur"></div></div>
+          <div class="bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Early/late date variance</h2><span class="bh-caption">How far late dates sit from early dates</span></div><div id="ad-el"></div></div>
+        </div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Long durations</h2></div><div class="bh-table-wrap"><table class="bh-table" id="ad-durlist"></table></div></div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Largest early/late gaps</h2></div><div class="bh-table-wrap"><table class="bh-table" id="ad-ellist"></table></div></div>
+        <div class="sd-section bh-panel"><div class="sd-panel-h"><h2 class="bh-section-title">Calendars</h2><span class="bh-caption">Calendars the activities use</span></div><div class="bh-table-wrap"><table class="bh-table" id="ad-cal"></table></div></div>
       </section>
 
       <section data-panel="milestones" hidden>
@@ -491,21 +530,26 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
       <!-- ABOUT -->
       <section data-panel="about" hidden>
         <div class="sd-about">
-          <h2 class="bh-section-title">About BH scores</h2>
-          <p>The Schedule Desk scores every P6 update with two Bailey-Harris scores: the <strong>BH Quality Score</strong> and the <strong>BH Performance Score</strong>. They are our scores, not Schedule Validator's. They are built from public standards, the DCMA 14-point assessment and the GAO Schedule Assessment Guide, and every weight is published below so anyone can check a number by hand.</p>
+          <h2 class="bh-section-title">About the scores</h2>
+          <p>The Schedule Desk scores every P6 update two ways.</p>
+          <ul>
+            <li><strong>SV Score and SPS (SV method)</strong>: Schedule Validator's two scores, calculated the way Schedule Validator does. We rebuilt them from Schedule Validator's own score reports so the numbers people know carry over. They are shown under the BH score cards and broken down on the DCMA 14-point tab.</li>
+            <li><strong>BH Quality Score and BH Performance Score</strong>: Bailey-Harris's own scores, built from public standards (the DCMA 14-point assessment and the GAO Schedule Assessment Guide), with every weight published below so anyone can check a number by hand.</li>
+          </ul>
           <h3>If you're used to Schedule Validator</h3>
           <div class="bh-table-wrap"><table class="bh-table">
             <tr><th>In Schedule Validator</th><th>In the Schedule Desk</th><th>Same number?</th></tr>
-            <tr><td>SV Score (quality)</td><td>BH Quality Score</td><td>No. Different checks and weights; SV doesn't publish its weights.</td></tr>
-            <tr><td>SPS (performance)</td><td>BH Performance Score</td><td>No. Different measures and weights.</td></tr>
+            <tr><td>SV Score (quality)</td><td>SV Score (SV method)</td><td>Yes, almost always. Same 19 checks and points; matched Schedule Validator exactly on about 8 in 10 updates tested and within 3 points on nearly all.</td></tr>
+            <tr><td>SPS (performance)</td><td>SPS (SV method)</td><td>Close. Same parts and points; matched exactly on about 2 in 3 updates. Critical path compression and remaining work compression are the least certain parts. Enter the job's Must finish by date where the contract has one, as Schedule Validator scores contract variance from it.</td></tr>
+            <tr><td>Contract variance (Con Var)</td><td>Contract variance (Dashboard)</td><td>Yes, once the Must finish by date is set.</td></tr>
             <tr><td>Finish slip</td><td>Finish slip</td><td>Yes. Same rule and sign: calendar days, negative = finish moved later.</td></tr>
-            <tr><td>Critical path slip</td><td>CP slip</td><td>Yes. Matched to SV on the WSCC updates.</td></tr>
-            <tr><td>Execution index</td><td>Execution</td><td>Yes. Tasks that started or finished as planned in the window.</td></tr>
+            <tr><td>Critical path slip</td><td>CP slip</td><td>Yes. Matched on every update tested (WSCC, Comer Hall, Fox Run).</td></tr>
+            <tr><td>Execution index</td><td>Execution</td><td>Yes. Tasks that started or finished as planned in the period; how it works is on the Execution tab.</td></tr>
             <tr><td>Changes %</td><td>Change %</td><td>Yes. Relationships added and deleted, as a share of the previous update's.</td></tr>
-            <tr><td>Diagnostic checks</td><td>DCMA 14-point view</td><td>Close but not identical. We use the DCMA definitions as published.</td></tr>
+            <tr><td>Diagnostic checks</td><td>DCMA 14-point view</td><td>The SV method panel uses Schedule Validator's definitions; the DCMA table uses the DCMA definitions as published.</td></tr>
             <tr><td>Confidence / risk simulation</td><td>Not provided</td><td>GAO practice 8 is shown as Not assessed.</td></tr>
           </table></div>
-          <p>So a job can score 78 in SV and 85 here, or the other way round. Neither is wrong; they measure different things. Compare BH scores with BH scores, over time and across jobs. The color bands are the same as SV's: 80 and up is green, 70 to 79 is amber, under 70 is red.</p>
+          <p>The BH scores and the SV-method scores measure different things, so a job can score 78 on one and 85 on the other. Neither is wrong. Compare each score with itself over time and across jobs. The color bands are the same for all of them: 80 and up is green, 70 to 79 is amber, under 70 is red.</p>
           <h3>BH Quality Score: is the schedule well built?</h3>
           <p>Each DCMA check earns 0 to 100 points: 100 when it meets the target, falling in a straight line to 0 at the "zero at" value. The score is the weighted average. Checks that can't be run for an update (no baseline loaded, or this is the baseline) drop out and the other weights are scaled up to 100.</p>
           <div class="bh-table-wrap"><table class="bh-table" id="a-q"></table></div>
@@ -565,7 +609,7 @@ function schedule(txt,fileName){
   const n={};tasks.forEach(r=>n[r.proj_id]=(n[r.proj_id]||0)+1);
   const P=projects.slice().sort((a,b)=>(n[b.proj_id]||0)-(n[a.proj_id]||0))[0];
   const s={file:fileName,P,code:P.proj_short_name,dd:ds(P.last_recalc_date||P.next_data_date)};
-  s.cal={};s.calRaw={};(t.CALENDAR||[]).forEach(c=>{s.cal[c.clndr_id]=+c.day_hr_cnt||8;s.calRaw[c.clndr_id]=parseCal(c.clndr_data||"");});
+  s.cal={};s.calRaw={};s.calName={};(t.CALENDAR||[]).forEach(c=>{s.cal[c.clndr_id]=+c.day_hr_cnt||8;s.calRaw[c.clndr_id]=parseCal(c.clndr_data||"");s.calName[c.clndr_id]=c.clndr_name||c.clndr_id;});
   s.projCal=P.clndr_id;s.workdays=(a,b)=>calWorkdays(s.calRaw[s.projCal],a,b);
   s.wbs={};(t.PROJWBS||[]).forEach(w=>s.wbs[w.wbs_id]=w);
   s.tasks={};tasks.filter(r=>r.proj_id===P.proj_id).forEach(r=>s.tasks[r.task_id]=r);
@@ -935,7 +979,7 @@ function metricsFor(s,prev,checks){
 /* ===================== state ===================== */
 const STORE="bh-schedule-desk-v4";
 let JOBS={};            // name -> {rows:[metrics], S:[schedules] (this session only), V:[checks]}
-let CUR=null,qSel=0,xSel=0,CUR_BUILD=null;
+let CUR=null,qSel=1e9,xSel=1e9,CUR_BUILD=null; // 1e9 = open on the latest update
 function save(){try{const o={};Object.entries(JOBS).forEach(([k,j])=>o[k]={rows:j.rows,tags:j.tags||{},tagMeta:j.tagMeta||{},sv:j.sv||null,mustFinish:j.mustFinish||null});localStorage.setItem(STORE,JSON.stringify(o));}catch(e){}}
 function restore(){try{const o=JSON.parse(localStorage.getItem(STORE)||"{}");Object.entries(o).forEach(([k,j])=>JOBS[k]={rows:j.rows||[],S:[],V:[],tags:j.tags||{},tagMeta:j.tagMeta||{},sv:j.sv||null,mustFinish:j.mustFinish||null});}catch(e){}}
 /* Tags. Anyone can tag an update in the Schedules table:
@@ -1011,9 +1055,9 @@ function render(){
   {const fb=$("files").querySelector(".sd-forget");if(fb)fb.onclick=()=>{delete JOBS[CUR];CUR=null;save();render();};}
   {const BL=j.S.length?baseList(j):j.rows.filter(r=>r.tag);
    $("basesum").innerHTML=BL.length?BL.map(b=>`<span style="white-space:nowrap;margin-right:14px">${fmt(b.dd)} <span class="bh-caption">${TAG_NAME[b.tag||tagOf(j,b)]}</span></span>`).join(""):'<span class="bh-caption">None tagged. Tag them in Schedules.</span>';}
-  renderHero();renderPortfolio(names);renderDashboard(j);renderSchedules(j);renderQuality(j);renderGao(j);renderExec(j);renderCompare(j);renderPaths(j);renderTrends(j);renderMilestones(j);renderAbout();syncChrome();}
+  renderHero();renderPortfolio(names);renderDashboard(j);renderSchedules(j);renderQuality(j);renderGao(j);renderExec(j);renderCompare(j);renderPaths(j);renderTrends(j);try{renderLookahead(j);renderActDetail(j);}catch(e){console.error(e);}renderMilestones(j);renderAbout();syncChrome();}
 
-function renderPortfolio(names){
+function renderPortfolio(names){try{renderAttention(names);}catch(e){}
   const lat=names.map(n=>({name:n,r:latest(JOBS[n]),rows:JOBS[n].rows})).filter(x=>x.r);
   const outdated=lat.filter(x=>calDays(x.r.dd,new Date().toISOString().slice(0,10))>45).length;
   $("p-tiles").innerHTML=tile("BH Quality","Average",avg(lat.map(x=>x.r.quality)),"quality")+tile("BH Performance","Average",avg(lat.map(x=>x.r.perf)),"perf")+tile("Execution","Average",avg(lat.map(x=>x.r.exec)),"exec")+
@@ -1066,7 +1110,7 @@ function renderSchedules(j){
     rows.map((r,i)=>`<tr class="sd-click" data-i="${j.rows.length-1-i}"><td>${fmt(r.dd)}</td><td class="c">${j.rows.length-i}</td><td>${esc(r.code||r.file)}${r.code&&!r.file.toUpperCase().startsWith(r.code.toUpperCase())?` <span class="bh-caption">${esc(r.file)}</span>`:""}</td><td>${fmt(r.finish)}</td><td>${j.S.length?`<select class="sd-tag ${r.tag?"is-"+r.tag:""}" data-t="${j.rows.length-1-i}" aria-label="Tag" title="${esc(tagWho(j,r))}" ${SP.canWrite===false?"disabled":""}><option value="">—</option><option value="initial" ${r.tag==="initial"?"selected":""}>Initial schedule</option><option value="baseline" ${r.tag==="baseline"?"selected":""}>Baseline</option></select>`:esc(TAG_NAME[r.tag]||"")}</td><td class="c">${score(r.quality,"quality")}</td><td class="c">${dc(r)}</td><td class="c">${score(r.perf,"perf")}</td><td class="c">${score(r.finishSlip,"slip")}</td><td class="c">${score(r.vsInitial,"slip")}</td><td class="c">${score(r.cpSlip,"slip")}</td><td class="c">${score(r.exec,"exec")}</td><td class="c">${score(r.bei,"bei")}</td><td class="c">${score(r.change,"change","%")}</td></tr>`).join("");
   $("s-table").querySelectorAll("select.sd-tag").forEach(sel=>{sel.onclick=e=>e.stopPropagation();sel.onchange=async()=>{setTag(j,j.S[+sel.dataset.t],sel.value);rebuild(CUR);save();render();await SP.saveTags(CUR);await SP.saveMetrics(CUR);};});
   $("s-table").querySelectorAll("tr[data-i]").forEach(tr=>tr.onclick=e=>{if(e.target.closest("select"))return;qSel=+tr.dataset.i;xSel=Math.max(0,qSel-1);renderQuality(j);renderGao(j);renderExec(j);show("quality");});
-  $("s-note").innerHTML="BH Quality and BH Performance are Bailey-Harris's own scores, with published weights (see <a href='#about' data-go='about'>About BH scores</a>). They replace Schedule Validator's SV Score and SPS and won't match them. Finish slip, CP slip, Execution and Change % use Schedule Validator's rules and do match: finish slip is calendar days the forecast finish moved since the previous update, negative = later; CP slip is how far the critical-path work due at this data date (per the previous update) has moved, N/A when none was due; execution is the share of tasks the previous update scheduled to start or finish in the window that did; Change % is relationships added or deleted as a share of the previous update's. Tag: mark the initial schedule (one per job) and each re-baseline. BEI and missed tasks use the latest tagged schedule before each data date; vs initial is calendar days the finish has moved since the initial schedule, negative = later.";
+  $("s-note").innerHTML="BH Quality and BH Performance are Bailey-Harris's own scores, with published weights. SV Score and SPS are also calculated the way Schedule Validator does them (SV method, on the DCMA 14-point tab and under the score cards); see <a href='#about' data-go='about'>About the scores</a>. Finish slip, CP slip, Execution and Change % use Schedule Validator's rules and do match: finish slip is calendar days the forecast finish moved since the previous update, negative = later; CP slip is how far the critical-path work due at this data date (per the previous update) has moved, N/A when none was due; execution is the share of tasks the previous update scheduled to start or finish in the window that did; Change % is relationships added or deleted as a share of the previous update's. Tag: mark the initial schedule (one per job) and each re-baseline. BEI and missed tasks use the latest tagged schedule before each data date; vs initial is calendar days the finish has moved since the initial schedule, negative = later.";
   $("s-note").querySelectorAll("[data-go]").forEach(a=>a.onclick=e=>{e.preventDefault();show(a.dataset.go);});}
 
 function needDetail(el,j){if(j.S.length)return false;el.innerHTML="<tr><td class='bh-caption'>Only the saved results are in this browser for this job. Load its XER files again to see this view.</td></tr>";return true;}
@@ -1127,7 +1171,7 @@ function renderExec(j){
   const line=(lab,v,ind)=>`<tr><td>${ind?"&nbsp;&nbsp;&nbsp;&nbsp;":""}${lab}</td><td class="num">${v[0]}</td><td class="num">${v[1]}</td><td class="num">${v[0]?Math.round(100*v[1]/v[0])+"%":"n/a"}</td></tr>`;
   const block=(o,lab)=>line(lab,o.all,false)+["Critical","Near critical","Non-critical"].map(k=>line(k,o[k],true)).join("");
   $("x-sum").innerHTML="<tr><th>Tasks</th><th class='num'>Scheduled</th><th class='num'>Executed</th><th class='num'>Share</th></tr>"+block(x.start,"To start")+block(x.finish,"To finish");
-  $("x-note").textContent=`Window ${fmt(x.from)} up to ${fmt(x.to)}: tasks the ${fmt(x.from)} update scheduled in it, checked against the ${fmt(x.to)} update. Critical = on the longest path in P6; near critical = ${NEAR_CRITICAL_DAYS} workdays of float or less (assumed until Schedule Validator's setting is confirmed).`;
+  $("x-note").textContent=`Window ${fmt(x.from)} up to ${fmt(x.to)}: tasks the ${fmt(x.from)} update scheduled in it, checked against the ${fmt(x.to)} update. Critical = on the longest path in P6; near critical = ${NEAR_CRITICAL_DAYS} workdays of float or less.`;
   const key=Object.keys(SV_REF).find(k=>{const[code,a,b]=k.split("|");return((x.cur.code||"")+" "+CUR).toUpperCase().includes(code)&&a===x.from&&b===x.to;});
   if(key){const r=SV_REF[key],cmp=(lab,m,v)=>`<tr><td>${lab}</td><td class="num">${m[0]} / ${m[1]}</td><td class="num">${v[0]} / ${v[1]}</td></tr>`;
     $("x-sv").innerHTML=`<tr><th>Measure</th><th class="num">This desk</th><th class="num">Schedule Validator</th></tr><tr><td>Execution index</td><td class="num">${x.index}</td><td class="num">${r.index}</td></tr>`+cmp("To start (scheduled / executed)",x.start.all,r.start.all)+cmp("To finish (scheduled / executed)",x.finish.all,r.finish.all);$("x-svnote").textContent=r.note;}
@@ -1464,6 +1508,13 @@ function renderTrends(j){
   const lab=R.map(r=>fmt(r.dd).slice(0,5));
   $("t-scores").innerHTML=multiLine([{name:"BH Quality",color:TREND_COLORS[0],vals:R.map(r=>r.quality)},{name:"BH Performance",color:TREND_COLORS[1],vals:R.map(r=>r.perf)},
     {name:"SV Score (SV method)",color:TREND_COLORS[2],dash:"5 4",vals:R.map(r=>r.svScoreSV)},{name:"SPS (SV method)",color:TREND_COLORS[3],dash:"5 4",vals:R.map(r=>r.spsSV)}],lab);
+  const svp=d=>j.sv&&j.sv.rows&&j.sv.rows[d]?j.sv.rows[d]:{};
+  $("t-svs").innerHTML=multiLine([{name:"SV Score (SV method)",color:TREND_COLORS[0],vals:R.map(r=>r.svScoreSV)},{name:"SV Score (Schedule Validator)",color:TREND_COLORS[2],dash:"5 4",vals:R.map(r=>svp(r.dd).svScore??null)},
+    {name:"SPS (SV method)",color:TREND_COLORS[1],vals:R.map(r=>r.spsSV)},{name:"SPS (Schedule Validator)",color:TREND_COLORS[3],dash:"5 4",vals:R.map(r=>svp(r.dd).sps??null)}],lab);
+  const ic=(r,name)=>{const x=(r.svItems||[]).find(i=>i[0]===name);return x?x[3]:null;};
+  $("t-tech").innerHTML=multiLine([{name:"Out of sequence",color:TREND_COLORS[0],vals:R.map(r=>ic(r,"Out of sequence"))},{name:"Negative float",color:TREND_COLORS[1],vals:R.map(r=>ic(r,"Negative float"))},
+    {name:"Soft constraints",color:TREND_COLORS[2],vals:R.map(r=>ic(r,"Soft constraints"))},{name:"Riding the data date",color:TREND_COLORS[3],vals:R.map(r=>ic(r,"Riding the data date"))},{name:"Negative lags",color:TREND_COLORS[4],vals:R.map(r=>ic(r,"Negative lags"))}],lab)+
+    `<div class="sd-note">Counts behind the SV Score checks in each update. DCMA passes by update: ${R.slice(-6).map(r=>`${fmt(r.dd).slice(0,5)} ${r.dcmaPassed??"—"}/${r.dcmaOf??"—"}`).join(" · ")}.</div>`;
   $("t-exec").innerHTML=multiLine([{name:"Execution index",color:TREND_COLORS[0],vals:R.map(r=>r.exec)},{name:"Change %",color:TREND_COLORS[3],vals:R.map(r=>r.change)}],lab,{unit:"%"});
   // critical path trends need the files
   if(!j.S.length){["t-cp","t-ms","t-cptab"].forEach(i=>$(i).innerHTML="<div class='bh-caption'>Load this job's XER files for critical path and milestone trends.</div>");return;}
@@ -1481,6 +1532,66 @@ function renderTrends(j){
   $("t-ms").innerHTML=pick.length?multiLine(pick.map((r,k)=>{let base=null;return{name:r.task_code+" "+(r.task_name||"").slice(0,32),color:TREND_COLORS[k%TREND_COLORS.length],
     vals:S.map(s=>{const x=s.byCode[r.task_code];const d=x?(r.task_type==="TT_FinMile"?s.fin(x):s.st(x)):null;if(!d)return null;if(base==null)base=d;return calDays(base,d);})};}),lab2,{unit:"d"})+
     `<div class="sd-note">Days each open milestone has moved since it first appeared (up = later). The six latest-finishing open milestones are shown; all milestones are in the Milestones tab.</div>`:"<div class='bh-caption'>No open milestones.</div>";}
+
+/* ===================== Small SV reports (16 Dec 2026) ===================== */
+let LA={upd:null,weeks:3},AD={upd:null};
+function pickUpd(j,cur){const S=j.S;return S.find(s=>s.file===cur)||S[S.length-1];}
+function updSelect(id,j,cur){return`<label><span class="bh-label">Update</span><select class="bh-select" id="${id}">${j.S.map(x=>`<option value="${esc(x.file)}" ${x.file===cur?"selected":""}>${fmt(x.dd)} · ${esc(x.code)}</option>`).join("")}</select></label>`;}
+/* Activity lookahead: open activities planned to start or finish in the next N weeks */
+function renderLookahead(j){
+  if(!j.S||!j.S.length){$("la-pick").innerHTML="<div class='bh-caption'>Load this job's XER files to see the lookahead.</div>";["la-st","la-fi"].forEach(i=>$(i).innerHTML="");$("la-head").textContent="";return;}
+  const s=pickUpd(j,LA.upd);LA.upd=s.file;const to=addDays(s.dd,7*LA.weeks);
+  $("la-pick").innerHTML=updSelect("laUpd",j,s.file)+`<label><span class="bh-label">Look ahead</span><select class="bh-select" id="laW">${[2,3,4,6].map(w=>`<option value="${w}" ${w===LA.weeks?"selected":""}>${w} weeks</option>`).join("")}</select></label>`;
+  $("laUpd").onchange=e=>{LA.upd=e.target.value;renderLookahead(j);};$("laW").onchange=e=>{LA.weeks=+e.target.value;renderLookahead(j);};
+  const open=Object.values(s.tasks).filter(r=>!EX.has(r.task_type)&&!s.done(r));
+  const st=open.filter(r=>r.status_code==="TK_NotStart"&&ds(r.early_start_date)<=to).sort((a,b)=>ds(a.early_start_date)<ds(b.early_start_date)?-1:1);
+  const fi=open.filter(r=>ds(r.early_end_date)&&ds(r.early_end_date)<=to).sort((a,b)=>ds(a.early_end_date)<ds(b.early_end_date)?-1:1);
+  const cls_=r=>{const c=cls(s,r);return c==="Critical"?'<span class="bh-chip is-bad">Critical</span>':c==="Near critical"?'<span class="bh-chip is-warn">Near critical</span>':"";};
+  const tbl=(L,k)=>"<tr><th>Activity</th><th>Status</th><th>Start</th><th>Finish</th><th class='num'>Float</th><th>Class</th></tr>"+(L.length?L.map(r=>`<tr><td>${esc(s.lab(r))}</td><td>${esc(STATUS[r.status_code]||"")}</td><td>${fmt(s.st(r))}</td><td>${fmt(s.fin(r))}</td><td class="num ${s.tf(r)<0?"neg":""}">${s.tf(r)==null?"":Math.round(s.tf(r))}</td><td>${cls_(r)}</td></tr>`).join(""):`<tr><td colspan="6" class="bh-caption">None ${k} in this window.</td></tr>`);
+  $("la-head").textContent=`${fmt(s.dd)} to ${fmt(to)} · ${st.length} to start · ${fi.length} to finish`;
+  $("la-st").innerHTML=tbl(st,"to start");$("la-fi").innerHTML=tbl(fi,"to finish");$("la-sth").textContent=`To start (${st.length})`;$("la-fih").textContent=`To finish (${fi.length})`;}
+/* Activity detail: current progress, duration analysis, early/late variance, calendars */
+function renderActDetail(j){
+  if(!j.S||!j.S.length){$("ad-pick").innerHTML="<div class='bh-caption'>Load this job's XER files to see activity detail.</div>";["ad-prog","ad-dur","ad-durlist","ad-el","ad-ellist","ad-cal"].forEach(i=>$(i).innerHTML="");return;}
+  const s=pickUpd(j,AD.upd);AD.upd=s.file;$("ad-pick").innerHTML=updSelect("adUpd",j,s.file);$("adUpd").onchange=e=>{AD.upd=e.target.value;renderActDetail(j);};
+  const T2=Object.values(s.tasks).filter(r=>!EX.has(r.task_type)),wk=T2.filter(r=>WORK.has(r.task_type)),ms=T2.filter(r=>MS.has(r.task_type));
+  const n=st=>T2.filter(r=>r.status_code===st).length,t=(l,s2,v,cls)=>`<div class="sd-tile ${cls||""}"><div><div class="bh-label">${l}</div><small>${s2}</small></div><b>${v??"—"}</b></div>`;
+  $("ad-prog").innerHTML=t("Activities","Tasks and milestones",T2.length)+t("Complete","",n("TK_Complete"))+t("In progress","",n("TK_Active"))+t("Not started","",n("TK_NotStart"))+
+    t("% complete","Duration-weighted",pctComplete(s)!=null?pctComplete(s)+"%":null)+t("Milestones","Open / all",`${ms.filter(r=>!s.done(r)).length} / ${ms.length}`)+t("Relationships","",s.rels.length)+t("Calendars","Used by activities",new Set(T2.map(r=>r.clndr_id)).size);
+  // duration analysis (original durations, tasks)
+  const d=wk.map(r=>({r,v:Math.round(s.days(r,"target_drtn_hr_cnt"))}));const B=[[0,0,"0 (zero duration)"],[1,5,"1–5"],[6,10,"6–10"],[11,20,"11–20"],[21,44,"21–44"],[45,1e9,"45 or more"]];
+  const cnt=B.map(([a,b,l])=>({label:l,v:d.filter(x=>x.v>=a&&x.v<=b).length}));const mx=Math.max(1,...cnt.map(c=>c.v));
+  const sorted=d.map(x=>x.v).sort((a,b)=>a-b),med=sorted.length?sorted[Math.floor(sorted.length/2)]:null;
+  const projDays=s.workdays(Object.values(s.tasks).map(r=>s.st(r)).filter(Boolean).sort()[0],s.finish);
+  $("ad-dur").innerHTML=`<div class="sd-note" style="margin-top:0">${wk.length} tasks · median original duration ${med??"—"} workdays · longest ${sorted.length?sorted[sorted.length-1]:"—"} · project ${projDays} workdays (10% = ${Math.round(projDays/10)})</div>`+
+    "<table class='bh-table'><tr><th>Original duration, workdays</th><th class='num'>Tasks</th><th style='width:45%'></th></tr>"+cnt.map(c=>`<tr><td>${c.label}</td><td class="num">${c.v}</td><td><div style="height:10px;background:#e8e6e7"><div style="height:10px;width:${100*c.v/mx}%;background:#211e1e"></div></div></td></tr>`).join("")+"</table>";
+  const long=d.filter(x=>x.v>=20&&!s.done(x.r)).sort((a,b)=>b.v-a.v);
+  $("ad-durlist").innerHTML="<tr><th>Open task, 20 workdays or longer</th><th class='num'>Original</th><th class='num'>Remaining</th><th>Start</th><th>Finish</th><th class='num'>% of project</th></tr>"+(long.length?long.slice(0,200).map(x=>`<tr><td>${esc(s.lab(x.r))}</td><td class="num">${x.v}</td><td class="num">${Math.round(s.days(x.r,"remain_drtn_hr_cnt"))}</td><td>${fmt(s.st(x.r))}</td><td>${fmt(s.fin(x.r))}</td><td class="num ${projDays&&x.v>projDays/10?"neg":""}">${projDays?Math.round(100*x.v/projDays):""}%</td></tr>`).join(""):"<tr><td colspan='6' class='bh-caption'>None.</td></tr>");
+  // early/late variance = total float spread on open work
+  const op=T2.filter(r=>!s.done(r)&&s.tf(r)!=null),FB=[[-1e9,-1,"Negative"],[0,0,"0 (critical)"],[1,10,"1–10"],[11,20,"11–20"],[21,44,"21–44"],[45,1e9,"45 or more"]];
+  const fc=FB.map(([a,b,l])=>({label:l,v:op.filter(r=>{const f=Math.round(s.tf(r));return f>=a&&f<=b;}).length}));const fm=Math.max(1,...fc.map(c=>c.v));
+  $("ad-el").innerHTML="<table class='bh-table'><tr><th>Late finish minus early finish (total float), workdays</th><th class='num'>Open activities</th><th style='width:45%'></th></tr>"+fc.map(c=>`<tr><td>${c.label}</td><td class="num">${c.v}</td><td><div style="height:10px;background:#e8e6e7"><div style="height:10px;width:${100*c.v/fm}%;background:${c.label==="Negative"?"#c4161c":"#211e1e"}"></div></div></td></tr>`).join("")+"</table>";
+  const big=op.slice().sort((a,b)=>Math.abs(s.tf(b))-Math.abs(s.tf(a))).slice(0,25);
+  $("ad-ellist").innerHTML="<tr><th>Largest early/late gaps</th><th>Early start</th><th>Late start</th><th>Early finish</th><th>Late finish</th><th class='num'>Float</th></tr>"+big.map(r=>`<tr><td>${esc(s.lab(r))}</td><td>${fmt(ds(r.early_start_date))}</td><td>${fmt(ds(r.late_start_date))}</td><td>${fmt(ds(r.early_end_date))}</td><td>${fmt(ds(r.late_end_date))}</td><td class="num ${s.tf(r)<0?"neg":""}">${Math.round(s.tf(r))}</td></tr>`).join("");
+  // calendars
+  const used={};T2.forEach(r=>used[r.clndr_id]=(used[r.clndr_id]||0)+1);const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  const y0=s.dd,y1=addDays(s.dd,365);
+  $("ad-cal").innerHTML="<tr><th>Calendar</th><th class='num'>Activities</th><th>Work week</th><th class='num'>Hours per day</th><th class='num'>Non-work days, next 12 months</th></tr>"+Object.entries(used).sort((a,b)=>b[1]-a[1]).map(([id,k])=>{const raw=s.calRaw[id],c=(s.calRawRows||{})[id];
+    const week=raw?DN.filter((_,i)=>raw.wk[i+1]).join(" "):"—";let off=0;if(raw){const d0=new Date(y0+"T12:00:00");for(let i=0;i<365;i++){const a=d0.toISOString().slice(0,10);d0.setDate(d0.getDate()+1);const b=d0.toISOString().slice(0,10);const wd=new Date(b+"T12:00:00").getDay();if(raw.wk[wd+1]&&calWorkdays(raw,a,b)===0)off++;}}
+    return`<tr><td>${esc((s.calName||{})[id]||id)}${id===s.projCal?' <span class="bh-chip">Project</span>':""}</td><td class="num">${k}</td><td>${week}</td><td class="num">${s.cal[id]||8}</td><td class="num">${raw?off:""}</td></tr>`;}).join("");}
+/* Portfolio: needs attention + ranking */
+function renderAttention(names){
+  const today=new Date().toISOString().slice(0,10),lat=names.map(n=>({name:n,r:latest(JOBS[n])})).filter(x=>x.r);
+  const flags=lat.map(x=>{const r=x.r,f=[];const age=calDays(r.dd,today);
+    if(age>30)f.push(`No update in ${age} days`);if(r.finishSlip!=null&&r.finishSlip<=-7)f.push(`Finish slipped ${-r.finishSlip} days last update`);
+    if(r.cpSlip!=null&&r.cpSlip<=-10)f.push(`Critical path slipped ${-r.cpSlip} days`);if(r.exec!=null&&r.exec<50)f.push(`Execution ${r.exec}%`);
+    if(r.conVar!=null&&r.conVar<0)f.push(`Forecast ${-r.conVar} days past the contract date`);if(r.quality!=null&&r.quality<70)f.push(`BH Quality ${r.quality}`);
+    if(r.spsSV!=null&&r.spsSV<60)f.push(`SPS ${r.spsSV} (SV method)`);return{...x,f};}).filter(x=>x.f.length).sort((a,b)=>b.f.length-a.f.length);
+  $("p-attn").innerHTML=flags.length?"<tr><th>Job</th><th>Latest update</th><th>Why it needs attention</th></tr>"+flags.map(x=>`<tr class="sd-click" data-job="${esc(x.name)}"><td>${esc(x.name)}</td><td>${fmt(x.r.dd)}</td><td>${x.f.map(esc).join(" · ")}</td></tr>`).join(""):"<tr><td class='bh-caption'>No job meets the attention rules.</td></tr>";
+  $("p-attn").querySelectorAll("tr[data-job]").forEach(tr=>tr.onclick=()=>openJob(tr.dataset.job));
+  const rk=lat.filter(x=>x.r.spsSV!=null||x.r.perf!=null).sort((a,b)=>((b.r.spsSV??b.r.perf)-(a.r.spsSV??a.r.perf)));const k=Math.max(1,Math.round(rk.length*0.2));
+  $("p-rank").innerHTML=rk.length?"<tr><th class='num'>#</th><th>Job</th><th class='num'>SPS (SV method)</th><th class='num'>BH Performance</th><th class='num'>SV Score (SV method)</th><th class='num'>BH Quality</th><th></th></tr>"+rk.map((x,i)=>`<tr class="sd-click" data-job="${esc(x.name)}"><td class="num">${i+1}</td><td>${esc(x.name)}</td><td class="num">${score(x.r.spsSV,"perf")}</td><td class="num">${score(x.r.perf,"perf")}</td><td class="num">${score(x.r.svScoreSV,"quality")}</td><td class="num">${score(x.r.quality,"quality")}</td><td>${rk.length>=3&&i<k?'<span class="bh-chip is-ok">Top 20%</span>':rk.length>=3&&i>=rk.length-k?'<span class="bh-chip is-bad">Bottom 20%</span>':""}</td></tr>`).join(""):"<tr><td class='bh-caption'>No scored jobs yet.</td></tr>";
+  $("p-rank").querySelectorAll("tr[data-job]").forEach(tr=>tr.onclick=()=>openJob(tr.dataset.job));}
 
 /* ===================== views + loading ===================== */
 let VIEW="portfolio";
