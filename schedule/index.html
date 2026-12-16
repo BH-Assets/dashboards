@@ -27,6 +27,44 @@
 .sd-jobmenu .none{padding:10px 12px;font-size:13px;color:var(--muted)}
 .sd-cmpbar{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}.sd-cmpbar label{display:flex;flex-direction:column;gap:4px}
 .sd-printhead{display:none}
+/* ===== Shell layout (16 Dec 2026): bh-shell side menu instead of tabs, plain summary band, one Add XER files button ===== */
+.sd-pg .bh-header.sd-head{position:sticky;top:0;z-index:40;padding:14px 32px}
+.sd-pg .bh-logo{height:30px;width:auto;display:block}
+.sd-pg .bh-layout{min-height:calc(100vh - 66px)}
+.sd-pg .sd-side{position:sticky;top:66px;align-self:flex-start;height:calc(100vh - 66px);overflow-y:auto;padding-top:18px}
+.sd-pg .sd-side .bh-side-item{min-height:40px;font-size:13.5px;border-bottom:0!important;padding:0 20px}
+.sd-pg .sd-side .bh-side-h{padding:0 20px 8px}
+.sd-pg .sd-side .bh-side-divider{margin:14px 20px}
+.sd-pg .sd-side .bh-count{background:transparent;color:inherit;font-size:12px;padding:0}
+.sd-pg .sd-side-job{color:#fff!important;font-size:12px;letter-spacing:.06em;line-height:1.3;white-space:normal;padding-bottom:10px!important}
+.sd-pg .sd-jobviews.is-off .bh-side-item{opacity:.45;pointer-events:none}
+.sd-pg .sd-shellmain .wrap{max-width:1400px;padding:0 32px}
+.sd-pg .sd-shellmain .endband .wrap{max-width:none}
+/* summary band, no photo */
+.sd-sum{background:#fff;border-bottom:1px solid var(--line)}
+.sd-sum-row{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;flex-wrap:wrap;padding-top:22px!important;padding-bottom:22px!important}
+.sd-sum .eyebrow{color:var(--muted)}
+.sd-sum .eyebrow::before{background:var(--red)}
+.sd-sum .greet{color:var(--ink);font-size:34px}
+.sd-sum .greet.is-long{font-size:26px}
+.sd-sum .hsum{color:var(--muted);font-size:14px;margin-top:8px}
+.sd-sum .h-stats{gap:10px}
+.sd-sum .h-stat{border:1px solid var(--line);border-bottom:5px solid var(--line);min-height:96px}
+.sd-sum .h-stat.is-ok{border-bottom-color:#2e8b3e}.sd-sum .h-stat.is-warn{border-bottom-color:#e0a100}.sd-sum .h-stat.is-bad{border-bottom-color:#c4161c}
+/* loader: job, one primary button, tools as quiet text buttons on the right */
+.sd-pg .sd-loader .wrap{align-items:center;padding-top:12px;padding-bottom:12px}
+.sd-pg .sd-addbtn{min-height:42px}
+.sd-pg .sd-addnote{flex:1 1 260px;font-size:12px}
+.sd-filelist{flex-basis:100%}.sd-filelist summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--muted);padding:4px 0}.sd-filelist div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+body.sd-port .sd-basebox,body.sd-port #files,body.sd-port #svopen,body.sd-port #svpanel{display:none!important}
+.sd-tools{display:flex;align-items:center;margin-left:auto;border:1px solid var(--line);background:#fff}
+.sd-tool{background:none;border:0;border-left:1px solid var(--line);padding:8px 12px;font:600 12px/1.2 inherit;font-family:inherit;color:var(--muted);cursor:pointer;letter-spacing:.02em}
+.sd-tool:first-child{border-left:0}
+.sd-tool:hover{color:var(--ink);background:var(--cream)}
+.sd-tool[aria-pressed="true"]{color:var(--ink);background:var(--cream)}
+@media (max-width:960px){.sd-pg .sd-side{position:fixed;top:0;height:auto}.sd-pg .bh-header.sd-head{padding:12px 16px}.sd-pg .sd-shellmain .wrap{padding:0 16px}.sd-tools{margin-left:0}}
+@media print{.bh-header,.bh-side,.bh-scrim,.sd-sum{display:none!important}.bh-layout{display:block}}
+
 @media print{
   header.lh,.hero,.sd-nav,.sd-loader,.endband,.sd-tabs,.bh-topbar,#empty{display:none!important}
   .sd-printhead{display:block;font:700 12px var(--bh-font,Figtree,sans-serif);letter-spacing:.06em;text-transform:uppercase;border-bottom:2px solid #211e1e;padding:0 0 6px;margin:0 0 12px}
@@ -188,64 +226,72 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
 </head>
 <body class="bh-page sd-pg">
 <div class="bh-topbar"></div>
-<header class="lh"><div class="wrap">
-  <a class="brand" href="/" aria-label="All desks"><img src="data:image/png;base64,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" alt=""><span class="wm">Bailey-Harris<small>Construction</small></span></a>
-  <span class="lh-desk">Schedule Desk</span>
-  <div class="spacer"></div>
+<header class="bh-header sd-head">
+  <button class="bh-menu-btn" aria-label="Open menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" stroke="currentColor" stroke-width="2"/></svg></button>
+  <a href="/" aria-label="All desks"><img class="bh-logo" src="data:image/png;base64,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" alt="Bailey-Harris"></a>
+  <div><h1 class="bh-desk-name">Schedule Desk</h1><div class="bh-desk-sub" id="desk-sub">All jobs</div></div>
+  <div class="bh-header-spacer"></div>
   <div class="bh-asof"><span class="bh-label">Data as of</span><strong id="asof">No schedules loaded</strong></div>
   <a class="bh-btn-outline" href="/">All desks</a>
   <div class="bh-avatar">TB</div>
-</div></header>
-<section class="hero" aria-label="Summary">
-  <div class="hero-photo"></div><div class="hero-wash"></div>
-  <div class="deco" aria-hidden="true"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sq"></div></div>
-  <div class="wrap hero-row">
-    <div class="hero-txt">
-      <p class="eyebrow" id="h-eyebrow">Schedule Desk</p>
-      <h1 class="greet"><span id="h-t1">Schedule</span> <span class="nm" id="h-t2">health</span></h1>
-      <p class="hsum" id="sub">Schedule quality, execution and slip from P6 updates</p>
-    </div>
-    <div class="h-stats" id="h-stats"></div>
+</header>
+<div class="bh-layout">
+<nav class="bh-side sd-side" aria-label="Schedule Desk sections">
+  <button class="bh-side-close" aria-label="Close menu"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2"/></svg></button>
+  <div class="bh-side-h">Portfolio</div>
+  <a class="bh-side-item sd-tab" href="#portfolio" data-view="portfolio" aria-current="page">All jobs <span class="bh-count" id="c-jobs"></span></a>
+  <div class="bh-side-divider"></div>
+  <div class="bh-side-h sd-side-job" id="side-job">Pick a job</div>
+  <div class="sd-jobviews" id="jobviews">
+  <a class="bh-side-item sd-tab" href="#dashboard" data-view="dashboard">Dashboard</a>
+  <a class="bh-side-item sd-tab" href="#schedules" data-view="schedules">Schedules <span class="bh-count" id="c-sched"></span></a>
+  <a class="bh-side-item sd-tab" href="#trends" data-view="trends">Trends</a>
+  <div class="bh-side-h">Quality</div>
+  <a class="bh-side-item sd-tab" href="#quality" data-view="quality">DCMA 14-point</a>
+  <a class="bh-side-item sd-tab" href="#gao" data-view="gao">GAO best practices</a>
+  <div class="bh-side-h">Progress</div>
+  <a class="bh-side-item sd-tab" href="#execution" data-view="execution">Execution</a>
+  <a class="bh-side-item sd-tab" href="#compare" data-view="compare">Compare updates</a>
+  <a class="bh-side-item sd-tab" href="#paths" data-view="paths">Paths</a>
+  <a class="bh-side-item sd-tab" href="#milestones" data-view="milestones">Milestones</a>
   </div>
-  <div class="caption">The Laurel Hotel &amp; Spa &middot; Auburn</div>
-</section>
-<nav class="sd-nav" aria-label="Schedule Desk sections"><div class="wrap">
-  <a class="sd-tab" href="#portfolio" data-view="portfolio" aria-current="page">All jobs <span class="bh-count" id="c-jobs"></span></a>
-  <span class="sd-tab-sep"></span>
-  <span class="sd-tab-job" id="side-job">Job</span>
-  <a class="sd-tab" href="#dashboard" data-view="dashboard">Dashboard</a>
-  <a class="sd-tab" href="#schedules" data-view="schedules">Schedules <span class="bh-count" id="c-sched"></span></a>
-  <a class="sd-tab" href="#quality" data-view="quality">DCMA 14-point</a>
-  <a class="sd-tab" href="#gao" data-view="gao">GAO best practices</a>
-  <a class="sd-tab" href="#execution" data-view="execution">Execution</a>
-  <a class="sd-tab" href="#compare" data-view="compare">Compare</a>
-  <a class="sd-tab" href="#paths" data-view="paths">Paths</a>
-  <a class="sd-tab" href="#trends" data-view="trends">Trends</a>
-  <a class="sd-tab" href="#milestones" data-view="milestones">Milestones</a>
-  <a class="sd-tab is-help" href="#about" data-view="about">About BH scores</a>
-</div></nav>
+  <div class="bh-side-divider"></div>
+  <a class="bh-side-item sd-tab" href="#about" data-view="about">About the scores</a>
+  <div class="bh-side-h">Other desks</div>
+  <a class="bh-side-item" href="/precon/">Precon Desk</a>
+  <a class="bh-side-item" href="/prequal/">Prequal Desk</a>
+</nav>
+<button class="bh-scrim" aria-label="Close menu"></button>
+<div class="bh-main sd-shellmain">
 <div class="sd-loader"><div class="wrap">
   <label><span class="bh-label">Job</span><span class="sd-jobbox"><input class="bh-input" id="jobname" placeholder="Type a job number or name" size="40" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="jobmenu"><button type="button" class="sd-jobcaret" id="jobcaret" aria-label="Show all jobs" tabindex="-1">▾</button><div class="sd-jobmenu" id="jobmenu" role="listbox" hidden></div></span></label>
-  <div class="sd-adds"><span class="bh-label">Add XER files</span><div class="sd-addrow">
-    <button class="bh-btn" data-add="">Updates</button>
-    <button class="bh-btn-outline" data-add="baseline">Baseline</button>
-    <button class="bh-btn-outline" data-add="initial">Initial schedule</button></div></div>
+  <button class="bh-btn sd-addbtn" data-add="">Add XER files</button>
   <div class="sd-basebox"><span class="bh-label">Baselines</span><div class="sd-basesum" id="basesum">None tagged</div></div>
 
-  <button class="bh-btn-outline" id="export">Export metrics</button>
-  <button class="bh-btn-outline" id="printv" title="Print or save as PDF the view on screen">Print</button>
-  <button class="bh-btn-outline" id="xlsv" title="Download the tables on screen as an Excel workbook">Excel</button>
-  <button class="bh-btn-outline" id="svopen" title="Paste Schedule Validator's figures for this job so they show under the cards">SV figures</button>
+  <div class="sd-tools" role="toolbar" aria-label="Tools">
+    <button class="sd-tool" id="printv" title="Print or save as PDF the view on screen">Print</button>
+    <button class="sd-tool" id="xlsv" title="Download the tables on screen as an Excel workbook">Excel</button>
+    <button class="sd-tool" id="export" title="Download every update's metrics as a CSV">Export metrics</button>
+    <button class="sd-tool" id="svopen" title="Paste Schedule Validator's figures for this job so they show under the cards">SV figures</button>
+  </div>
   <div class="sd-svpanel" id="svpanel" hidden>
     <p><strong>Schedule Validator figures for <span id="svjob"></span>.</strong> In Schedule Validator, open this job's Schedules page, press Ctrl+A then Ctrl+C, and paste below. Do the same for page 2 and paste it underneath. The desk keeps SV Score, SPS, finish slip, CP slip, execution and change % for each data date, and shows them under the cards.</p>
     <textarea id="svtext" placeholder="Paste Schedule Validator's Schedules page here"></textarea>
     <div class="row"><button class="bh-btn" id="svsave">Save SV figures</button><button class="bh-btn-outline" id="svcancel">Cancel</button><span class="bh-caption" id="svmsg"></span></div>
   </div>
   <input type="file" id="file" accept=".xer" multiple hidden>
-  <div class="bh-caption">Dropped files load as updates; tag them in Schedules.</div>
+  <div class="bh-caption sd-addnote">Add or drop a job's XER files. Tag the initial schedule and any baselines in Schedules (files with BASE in the name are tagged Baseline for you).</div>
   <div class="sd-files" id="files"></div>
   <div class="sd-store" id="store"><span class="sd-dot"></span><span id="store-t">Connecting to SharePoint…</span></div>
 </div></div>
+<section class="sd-sum" aria-label="Summary"><div class="wrap sd-sum-row">
+    <div class="hero-txt">
+      <p class="eyebrow" id="h-eyebrow">Schedule Desk</p>
+      <h1 class="greet"><span id="h-t1">Schedule</span> <span class="nm" id="h-t2">health</span></h1>
+      <p class="hsum" id="sub">Schedule quality, execution and slip from P6 updates</p>
+    </div>
+    <div class="h-stats" id="h-stats"></div>
+  </div></section>
 <main class="wrap page sd-drop" id="main">
     <div class="sd-printhead" id="printhead"></div>
     <div id="empty" class="sd-empty"><div class="bh-panel">
@@ -484,6 +530,8 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
   </div>
   <span class="since">Bailey-Harris Construction &middot; since 1979</span>
 </div></div>
+</div><!-- /bh-main -->
+</div><!-- /bh-layout -->
 <script src="/msal-browser.min.js"></script>
 <script>
 /* ===================== XER engine (matches xer_metrics.py) ===================== */
@@ -936,23 +984,24 @@ function scatter(pts){
 /* ===================== render ===================== */
 function render(){
   const names=Object.keys(JOBS).sort();
-  if(!names.length){$("empty").hidden=false;$("views").hidden=true;renderHero();
+  if(!names.length){$("empty").hidden=false;$("views").hidden=true;renderHero();syncChrome();
     return;}
   $("empty").hidden=true;$("views").hidden=false;
   if(!CUR||!JOBS[CUR]){const withData=names.filter(n=>latest(JOBS[n])).sort((a,b)=>latest(JOBS[a]).dd<latest(JOBS[b]).dd?1:-1);CUR=withData[0]||names[0];}
 
   $("c-jobs").textContent=names.length;
-  if(document.activeElement!==$("jobname"))$("jobname").value=CUR;
+  if(document.activeElement!==$("jobname"))$("jobname").value=VIEW==="portfolio"?"":(CUR||"");
+  $("jobname").placeholder=VIEW==="portfolio"?"All jobs · type a job number or name to open one":"Type a job number or name";
   const j=JOBS[CUR],L=latest(j);
   if(j.remote&&!j.S.length&&!j.fetching&&!j.fetched)SP.fetchJob(CUR);
-  $("side-job").textContent=CUR;$("c-sched").textContent=j.rows.length;
+  $("side-job").textContent=CUR||"Pick a job";$("c-sched").textContent=j.rows.length;
   $("asof").textContent=L?fmt(L.dd):"—";
 
-  $("files").innerHTML=(!j.remote&&(j.S.length||j.rows.length)?`<button class="bh-btn-outline sd-forget" style="min-height:30px;padding:0 10px;font-size:11px">Remove ${esc(CUR)} from this browser</button>`:"")+(j.fetching?'<span class="bh-chip">Loading this job\'s XER files from SharePoint…</span>':j.S.length?j.S.map(s=>`<span class="bh-chip">${esc(s.file)}</span>`).join(""):(j.rows.length?'<span class="bh-chip">Saved results only. Reload the XERs for detail views.</span>':""));
+  $("files").innerHTML=(!j.remote&&(j.S.length||j.rows.length)?`<button class="bh-btn-outline sd-forget" style="min-height:30px;padding:0 10px;font-size:11px">Remove ${esc(CUR)} from this browser</button>`:"")+(j.fetching?'<span class="bh-chip">Loading this job\'s XER files from SharePoint…</span>':j.S.length?`<details class="sd-filelist"><summary>${j.S.length} XER file${j.S.length>1?"s":""} loaded</summary><div>${j.S.map(s=>`<span class="bh-chip">${esc(s.file)}</span>`).join("")}</div></details>`:(j.rows.length?'<span class="bh-chip">Saved results only. Reload the XERs for detail views.</span>':""));
   {const fb=$("files").querySelector(".sd-forget");if(fb)fb.onclick=()=>{delete JOBS[CUR];CUR=null;save();render();};}
   {const BL=j.S.length?baseList(j):j.rows.filter(r=>r.tag);
    $("basesum").innerHTML=BL.length?BL.map(b=>`<span style="white-space:nowrap;margin-right:14px">${fmt(b.dd)} <span class="bh-caption">${TAG_NAME[b.tag||tagOf(j,b)]}</span></span>`).join(""):'<span class="bh-caption">None tagged. Tag them in Schedules.</span>';}
-  renderHero();renderPortfolio(names);renderDashboard(j);renderSchedules(j);renderQuality(j);renderGao(j);renderExec(j);renderCompare(j);renderPaths(j);renderTrends(j);renderMilestones(j);renderAbout();}
+  renderHero();renderPortfolio(names);renderDashboard(j);renderSchedules(j);renderQuality(j);renderGao(j);renderExec(j);renderCompare(j);renderPaths(j);renderTrends(j);renderMilestones(j);renderAbout();syncChrome();}
 
 function renderPortfolio(names){
   const lat=names.map(n=>({name:n,r:latest(JOBS[n]),rows:JOBS[n].rows})).filter(x=>x.r);
@@ -1465,10 +1514,16 @@ function renderHero(){setTimeout(fitHero,0);
     heroStat("Finish slip",L&&L.finishSlip,"slip","Days, this update","",sv?svLine("SV",sv.finishSlip,L.finishSlip,true):"")+
     heroStat("Execution",L&&L.exec,"exec","Latest","",sv?svLine("SV",sv.exec,L.exec):"");}
 function fitHero(){const g=document.querySelector(".greet");g.classList.toggle("is-long",(g.textContent||"").length>26);}
-function show(v){VIEW=v;renderHero();document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==v);
+function show(v){VIEW=v;renderHero();syncChrome();document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==v);
   document.querySelectorAll(".sd-tab[data-view]").forEach(a=>{if(a.dataset.view===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
   try{history.replaceState(null,"","#"+v);}catch(e){}}
 document.querySelectorAll(".sd-tab[data-view]").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();show(a.dataset.view);}));
+function syncChrome(){ // header sub-line, job box and job menu state follow the view (16 Dec 2026)
+  const port=VIEW==="portfolio"||VIEW==="about";
+  $("desk-sub").textContent=port?(VIEW==="about"?"About the scores":"All jobs"):(CUR||"Pick a job");
+  if(document.activeElement!==$("jobname")){$("jobname").value=VIEW==="portfolio"?"":(CUR||"");}
+  $("jobname").placeholder=VIEW==="portfolio"?"All jobs · type a job number or name to open one":"Type a job number or name";
+  $("side-job").textContent=CUR?(port?"Last opened · ":"Job · ")+CUR:"Pick a job";$("jobviews").classList.toggle("is-off",!CUR);document.body.classList.toggle("sd-port",VIEW==="portfolio");}
 function guessJob(s){return(s.code||s.file).replace(/[-_ ]*(UPDATE|UPD|BASE(LINE)?|REV|R\d).*$/i,"").trim()||s.file;}
 async function load(files,jobName,tag){
   const errs=[],touched=new Set(),up={},skipped=[];
@@ -1514,9 +1569,9 @@ $("jobname").addEventListener("keydown",e=>{
   if(e.key==="ArrowDown"){e.preventDefault();if($("jobmenu").hidden)drawJobMenu("");else moveJM(1);}
   else if(e.key==="ArrowUp"){e.preventDefault();moveJM(-1);}
   else if(e.key==="Enter"){e.preventDefault();const typed=$("jobname").value;openJob(!$("jobmenu").hidden&&JM_AT>=0&&typed!==CUR&&JM_ITEMS[JM_AT]?JM_ITEMS[JM_AT].n:typed);}
-  else if(e.key==="Escape"){closeJobMenu();$("jobname").value=CUR||"";$("jobname").blur();}});
+  else if(e.key==="Escape"){closeJobMenu();$("jobname").value=VIEW==="portfolio"?"":(CUR||"");$("jobname").blur();}});
 $("jobname").addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement===$("jobname"))return;closeJobMenu();
-  const t=$("jobname").value.trim();if(t&&t!==CUR)openJob(t);else $("jobname").value=CUR||"";},120)); // typing a job then clicking Updates goes to that job
+  const t=$("jobname").value.trim();if(t&&(t!==CUR||VIEW==="portfolio"))openJob(t);else $("jobname").value=VIEW==="portfolio"?"":(CUR||"");},120)); // typing a job then clicking Updates goes to that job
 $("jobcaret").onmousedown=e=>{e.preventDefault();if($("jobmenu").hidden){$("jobname").focus();}else closeJobMenu();};
 
 $("printv").onclick=printView;$("xlsv").onclick=()=>exportExcel();
