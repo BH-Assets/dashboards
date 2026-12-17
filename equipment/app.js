@@ -253,9 +253,13 @@ function piecesRental(l, pieces){
   const label = pieces.length===1 ? labels[0] : same ? `${labels.length} × ${labels[0]}` : [fulls.length?`${fulls.length} × ${priceLine(l,fulls[0].from,fulls[0].to,fulls[0].len).label}`:"", ...part.map(p=>priceLine(l,p.from,p.to,p.len).label)].filter(Boolean).join(" + ");
   return {total, days, label};
 }
+/* the part of a period this line was on the order (per-line return / swap dates, change log #13 #14) */
+function lineWin(l, from, to){ const s = l.from && parseD(l.from) > parseD(from) ? l.from : from, e = l.backAt && parseD(l.backAt) < parseD(to) ? l.backAt : to; return parseD(e) > parseD(s) ? {from:s, to:e} : null; }
+function clipPieces(l, pieces){ if (!l.from && !l.backAt) return pieces; return pieces.map(p=>{ const w = lineWin(l, p.from, p.to); return w ? {...p, from:w.from, to:w.to, full:p.full!==false && w.from===p.from && w.to===p.to} : null; }).filter(Boolean); }
+function linePrice(l, from, to, len){ if (!l.from && !l.backAt) return priceLine(l, from, to, len); const w = lineWin(l, from, to); return w ? priceLine(l, w.from, w.to, len) : {total:0, days:0, label:"Not on this order then"}; }
 function lineRental(o, l, end){
   const segs = cycleSegs(o, end);
-  return segs.length ? piecesRental(l, segs) : priceLine(l, o.out, end);
+  return segs.length ? piecesRental(l, clipPieces(l, segs)) : linePrice(l, o.out, end);
 }
 /* what's left for the final invoice: every cycle, minus what earlier cycle invoices already covered */
 function finalPieces(o, end){
@@ -277,7 +281,7 @@ function cyclePanel(o){
   const segs = cycleSegs(o, cycEnd(o)), back = o.status==="Returned", nowD = now();
   const billed = (o.bills||[]).reduce((s,b)=>s+(+b.total||0),0);
   const rows = segs.map(s=>{ const b = billFor(o, s.n), started = parseD(s.from) <= nowD, ended = parseD(s.to) <= nowD;
-    const amt = b ? b.total : o.lines.reduce((t,l)=>t+priceLine(l, s.from, s.to, s.len).total, 0);
+    const amt = b ? b.total : o.lines.reduce((t,l)=>t+linePrice(l, s.from, s.to, s.len).total, 0);
     const st = b ? `<span class="chip available">Billed ${fmtDate(b.at)}</span>` : back ? `<span class="chip neutral">On final invoice</span>` : ended ? `<span class="chip overdue">Due</span>` : started ? `<span class="chip rented">In progress</span>` : `<span class="chip neutral">Upcoming</span>`;
     const btn = b ? `<button class="btn sm" data-act="inv-open" data-no="${o.no}" data-n="${s.n}">${ico("printer")} INV-${o.no}-C${s.n}</button>` : (!back && started) ? `<button class="btn sm ${ended?"primary":""}" data-act="inv-open" data-no="${o.no}" data-n="${s.n}">Create invoice</button>` : "";
     return `<div class="line cyc-line"><div><b>Cycle ${s.n}</b> <span class="small muted num">${fmtDate(s.from)} – ${fmtDate(s.to)}${s.full?"":" · partial"}</span><div class="calc">${st}</div></div><div class="num">${b?"":'<span class="small muted">rental </span>'}${money(amt)}</div><span>${btn}</span></div>`; }).join("");
@@ -370,8 +374,8 @@ function keptAt(x){ const l = locById(x.locationId); if (!l) return x.location |
 function keptAtSelect(id, cur){ return `<select id="${id}" name="locationId">${sortedLocs().map(l=>`<option value="${l.id}" ${l.id===(cur||yardId())?"selected":""}>${esc(locOpt(l))}${l.isYard?" (default)":""}</option>`).join("")}</select>`; }
 function locContact(l){ if (!l) return ""; const c = l.contactId ? custById(l.contactId) : null; return c ? c.name : (l.contact||""); }
 function locLabel(l){ return l ? (l.code ? `${l.code} - ${l.name}` : l.name) : "—"; }
-function activeOrderFor(itemId){ return S.orders.find(o=>o.status==="Rented Out" && o.lines.some(l=>l.itemId===itemId)); }
-function nextReservation(itemId){ return S.orders.filter(o=>o.status==="Booked" && o.lines.some(l=>l.itemId===itemId)).sort((a,b)=>parseD(a.out)-parseD(b.out))[0]; }
+function activeOrderFor(itemId){ return S.orders.find(o=>o.status==="Rented Out" && o.lines.some(l=>l.itemId===itemId && !l.backAt)); }
+function nextReservation(itemId){ return S.orders.filter(o=>o.status==="Booked" && o.lines.some(l=>l.itemId===itemId && !l.backAt)).sort((a,b)=>parseD(a.out)-parseD(b.out))[0]; }
 function openSR(itemId){ return S.maintenance.find(m=>m.itemId===itemId && m.status==="Open"); }
 /* an open SR takes the asset out of service once it's deadlined or accepted into the shop; an operational problem that's only reported stays rentable */
 function openMaint(itemId){ return S.maintenance.find(m=>m.itemId===itemId && m.status==="Open" && (m.opStatus==="Deadlined" || (m.stage && m.stage!=="Submitted"))); }
@@ -390,7 +394,7 @@ function itemStatus(it){
 }
 function conflicts(itemId, out, ret, exceptNo){
   const a = parseD(out), b = parseD(ret);
-  return S.orders.filter(o => o.no!==exceptNo && ACTIVE.includes(o.status) && o.lines.some(l=>l.itemId===itemId)).filter(o=>{
+  return S.orders.filter(o => o.no!==exceptNo && ACTIVE.includes(o.status) && o.lines.some(l=>l.itemId===itemId && !l.backAt)).filter(o=>{
     const s = parseD(o.out), e = isOverdue(o) ? new Date(Math.max(now(), parseD(o.ret))) : parseD(o.ret);
     return s < b && a < e;
   });
@@ -399,8 +403,9 @@ function utilization(itemId, days=90){
   const end = now(), start = new Date(end - days*DAY); let used = 0;
   for (const o of S.orders){
     if (!["Rented Out","Returned"].includes(o.status) || !o.lines.some(l=>l.itemId===itemId)) continue;
-    const s = parseD(o.out), e = o.status==="Returned" ? parseD(o.returnedAt||o.ret) : end;
-    const ov = Math.min(e,end) - Math.max(s,start); if (ov>0) used += ov;
+    const e0 = o.status==="Returned" ? parseD(o.returnedAt||o.ret) : end;
+    o.lines.filter(l=>l.itemId===itemId).forEach(l=>{ const s = l.from && parseD(l.from) > parseD(o.out) ? parseD(l.from) : parseD(o.out), e = l.backAt ? Math.min(e0, parseD(l.backAt)) : e0;
+      const ov = Math.min(e,end) - Math.max(s,start); if (ov>0) used += ov; });
   }
   return Math.min(1, used / (days*DAY));
 }
@@ -565,7 +570,7 @@ DASH_WIDGETS = {
   "p-lowinv":  {name:"Inventory to reorder", r:D=>{ const low = S.inventory.filter(i=>!i.retired && invStatus(i)!=="In stock");
     return panelW("Inventory to reorder", `<div class="list">${low.length?low.map(i=>`<div class="list-row"><div><b>${esc(i.name)}</b><div class="small muted">${esc(keptAt(i))}</div></div><div style="text-align:right"><span class="chip ${i.qty<=0?"overdue":"maint"}">${invStatus(i)}</span><div class="small muted num">${i.qty} ${esc(i.unit||"")} on hand</div></div></div>`).join(""):'<div class="muted">Everything is above its reorder point.</div>'}</div>`, `<button class="btn sm" data-act="goto" data-to="inventory">View all</button>`); }},
   "p-recent":  {name:"Recent orders", r:D=>panelW("Recent orders", `<div class="list">${S.orders.slice().sort((a,b)=>b.no-a.no).slice(0,8).map(o=>dashOrderRow(o,D.d)).join("")||'<div class="muted">No orders yet.</div>'}</div>`, `<button class="btn sm" data-act="goto" data-to="orders" data-otab="all">View all</button>`)},
-  "p-locs":    {name:"On rent by location", r:D=>{ const by = {}; D.active.forEach(o=>{ const k = o.locationId; (by[k] ||= {n:0,orders:0}); by[k].n += o.lines.length; by[k].orders++; });
+  "p-locs":    {name:"On rent by location", r:D=>{ const by = {}; D.active.forEach(o=>{ const k = o.locationId; (by[k] ||= {n:0,orders:0}); by[k].n += o.lines.filter(l=>!l.backAt).length; by[k].orders++; });
     const rows = Object.entries(by).sort((a,b)=>b[1].n-a[1].n), max = Math.max(1,...rows.map(r=>r[1].n));
     return panelW("On rent by location", `<div class="bars">${rows.length?rows.slice(0,8).map(([id,v])=>`<div class="bar-row"><span>${esc(locLabel(locById(id)))}</span><div class="track"><div class="fill" style="width:${v.n/max*100}%"></div></div><span class="v">${v.n}</span></div>`).join(""):'<div class="muted">Nothing on rent.</div>'}</div>`, `<button class="btn sm" data-act="goto" data-to="reports">Report</button>`); }},
 };
@@ -1221,7 +1226,7 @@ function myRepData(){
   const inPeriod = o => !start || parseD(o.status==="Rented Out" ? nowStr() : (o.returnedAt||o.ret)) >= start;
   const per = orders.filter(inPeriod);
   const active = orders.filter(o=>o.status==="Rented Out");
-  const onrent = active.flatMap(o=>o.lines.map(l=>{ const it = itemById(l.itemId), days = Math.max(0, Math.floor((n-parseD(o.out))/DAY)), acc = priceLine(l, o.out, nowStr()).total;
+  const onrent = active.flatMap(o=>o.lines.filter(l=>!l.backAt).map(l=>{ const it = itemById(l.itemId), days = Math.max(0, Math.floor((n-parseD(o.out))/DAY)), acc = priceLine(l, o.out, nowStr()).total;
     return {no:o.no, id:l.itemId, name:it?.name||"", job:locLabel(locById(o.locationId)), out:o.out, due:o.ret, days, late:isOverdue(o), month:+l.month||0, accrued:acc}; }));
   const hist = per.slice().sort((a,b)=>b.no-a.no).map(o=>{ const t = orderTotals(o); return {o, job:locLabel(locById(o.locationId)), items:o.lines.map(l=>"#"+l.itemId).join(", ")+((o.sales||[]).length?` + ${(o.sales||[]).length} supply line${o.sales.length>1?"s":""}`:""), rental:t.rental, supplies:t.sales||0, other:t.delivery+t.charges+(+o.adjustment||0), total:t.total}; });
   const byJob = [...hist.reduce((m,h)=>{ const k = h.o.locationId, g = m.get(k) || {job:h.job, orders:0, items:0, rental:0, supplies:0, other:0, total:0, active:0}; g.orders++; g.items += h.o.lines.length; g.rental += h.rental; g.supplies += h.supplies; g.other += h.other; g.total += h.total; if (h.o.status==="Rented Out") g.active++; m.set(k,g); return m; }, new Map()).values()].sort((a,b)=>b.total-a.total);
@@ -1273,7 +1278,7 @@ function myOrderView(no){
 /* ---------------- Locations / Customers ---------------- */
 function locStats(ids){
   const act = S.orders.filter(o=>ids.includes(o.locationId) && o.status==="Rented Out");
-  return {act, itemsOn:act.reduce((s,o)=>s+o.lines.length,0),
+  return {act, itemsOn:act.reduce((s,o)=>s+o.lines.filter(l=>!l.backAt).length,0),
     billed:S.orders.filter(o=>ids.includes(o.locationId) && o.status!=="Cancelled").reduce((s,o)=>s+orderTotals(o).total,0),
     parked:S.items.filter(it=>it.status!=="Retired" && ids.includes(it.locationId) && ["Available","In Maintenance"].includes(itemStatus(it))).length,
     over:act.filter(isOverdue).length};
@@ -1630,7 +1635,8 @@ function drawOrderForm(){
   const o = draft, t = orderTotals(o), dateOk = parseD(o.ret) > parseD(o.out), valid = dateOk && !!custById(o.customerId);
   const q = (o.pq||"").toLowerCase();
   const pickList = S.items.filter(it=>it.status!=="Retired" && (!it.shopOnly || o.lines.some(l=>l.itemId===it.id))).filter(it=>!q || (it.id+" "+it.name+" "+it.category).toLowerCase().includes(q));
-  const pickHtml = pickList.map(it=>{ const sel = o.lines.some(l=>l.itemId===it.id);
+  const pickHtml = pickList.map(it=>{ const back = o.lines.find(l=>l.itemId===it.id && l.backAt); if (back && !o.lines.some(l=>l.itemId===it.id && !l.backAt)) return `<label class="pick busy"><input type="checkbox" checked disabled><span class="num muted">#${esc(it.id)}</span><span class="trunc" style="max-width:none">${esc(it.name)}</span><span class="small num">Returned ${fmtDate(back.backAt)}</span></label>`;
+    const sel = o.lines.some(l=>l.itemId===it.id && !l.backAt);
     const c = dateOk ? conflicts(it.id,o.out,o.ret,o.no) : []; const m = openMaint(it.id); const cu = openCustody(it.id);
     const busy = !sel && (c.length || m || cu);
     const note = m ? "In maintenance" : cu ? `Checked out to ${cu.holder}` : c.length ? `Booked on #${c[0].no}` : (it.month!=null?money0(it.month)+"/mo":"");
@@ -1657,7 +1663,7 @@ function drawOrderForm(){
     <div class="subhead"><span>Equipment</span><span class="small" style="text-transform:none;letter-spacing:0">Booked and out-of-service assets are greyed out for these dates</span></div>
     <div class="field"><input id="f-pq" type="search" data-of="pq" placeholder="Find an asset by number or name" value="${esc(o.pq)}" aria-label="Find an asset"></div>
     <div class="picker">${pickHtml||'<div class="empty">No assets match.</div>'}</div>
-    ${t.lines.length?`<div class="lines">${t.lines.map(l=>{const it=itemById(l.itemId); return `<div class="line"><div><b>#${esc(l.itemId)}</b> ${esc(it?.name||"")}<div class="calc">${esc(l.label)} · rates ${money(l.day)} / ${money(l.week)} / ${money(l.month)}</div></div><div class="num"><b>${money(l.total)}</b></div><button class="del" data-act="unpick" data-id="${esc(l.itemId)}" aria-label="Remove">×</button></div>`;}).join("")}</div>`:`<div class="muted small">No equipment added yet.</div>`}
+    ${t.lines.length?`<div class="lines">${t.lines.map(l=>{const it=itemById(l.itemId); return `<div class="line"><div><b>#${esc(l.itemId)}</b> ${esc(it?.name||"")}<div class="calc">${esc(l.label)} · rates ${money(l.day)} / ${money(l.week)} / ${money(l.month)}</div></div><div class="num"><b>${money(l.total)}</b></div>${l.backAt?`<span class="chip returned" title="Returned ${fmtDate(l.backAt)}">Back</span>`:`<button class="del" data-act="unpick" data-id="${esc(l.itemId)}" aria-label="Remove">×</button>`}</div>`;}).join("")}</div>`:`<div class="muted small">No equipment added yet.</div>`}
     <div class="subhead"><span>Delivery</span></div>
     <div class="form">
       <div class="field"><label for="f-dzone">Zone</label><select id="f-dzone" data-act-change="dzone"><option value="">No delivery</option>${S.settings.delivery.map(d=>`<option value="${esc(d.name)}" ${o.delivery?.name===d.name?"selected":""}>${esc(d.name)} — ${money(d.rate)}/trip</option>`).join("")}</select></div>
@@ -1741,7 +1747,7 @@ function viewOrder(no){
       <div ${o.kind?"hidden":""}><span>${o.status==="Returned"?"Returned":"Return date"}</span><span class="num" style="text-transform:none;letter-spacing:0;font-size:inherit;color:inherit;font-weight:400">${fmtDT(orderRentalEnd(o)).replace("<br>"," ")}</span></div>
       <div><span>Description</span>${esc(o.description)||"—"}</div>
     </div>
-    <div class="lines">${t.lines.map(x=>{const it=itemById(x.itemId); return `<div class="line"><div><button class="linkbtn" data-act="view-item" data-id="${esc(x.itemId)}"><b>#${esc(x.itemId)}</b></button> ${esc(it?.name||"(deleted asset)")}<div class="calc">${esc(x.label)} (${x.days} days)</div></div><div class="num">${money(x.total)}</div><span></span></div>`;}).join("")}
+    <div class="lines">${t.lines.map(x=>{const it=itemById(x.itemId); return `<div class="line"><div><button class="linkbtn" data-act="view-item" data-id="${esc(x.itemId)}"><b>#${esc(x.itemId)}</b></button> ${esc(it?.name||"(deleted asset)")}<div class="calc">${esc(x.label)} (${x.days} days)${lineNote(x)}</div>${lineActs(o, t.lines.indexOf(x))}</div><div class="num">${money(x.total)}</div><span></span></div>`;}).join("")}
       ${t.delivery?`<div class="line"><div>Delivery · ${esc(o.delivery.name)} × ${o.delivery.trips}</div><div class="num">${money(t.delivery)}</div><span></span></div>`:""}
       ${(o.sales||[]).map(x=>{ const it = invById(x.invId); return `<div class="line"><div>${esc(it?.name||"(inventory item removed)")} <span class="chip neutral">Sold</span><div class="calc">${x.qty} ${esc(it?.unit||"")} × ${money(x.price)}</div></div><div class="num">${money(x.qty*x.price)}</div><span></span></div>`; }).join("")}
       ${(o.charges||[]).map(ch=>`<div class="line"><div>${esc(ch.name)} · ${ch.qty} × ${money(ch.rate)}</div><div class="num">${money(ch.qty*ch.rate)}</div><span></span></div>`).join("")}
@@ -1768,7 +1774,7 @@ function viewOrder(no){
 let ci = null;
 function openCheckin(no){
   const o = S.orders.find(x=>x.no===no);
-  const loc = {}; o.lines.forEach(l=>{ const it = itemById(l.itemId); if (it) loc[l.itemId] = it.locationId || yardId(); });
+  const loc = {}; o.lines.filter(l=>!l.backAt).forEach(l=>{ const it = itemById(l.itemId); if (it) loc[l.itemId] = it.locationId || yardId(); });
   ci = {no, at:toLocalInput(now()), billActual:true, charges:[], notes:"", maint:{}, loc, pickup:(o.pickup==="BHESC Pickup"||o.pickup==="BHESC Delivered")?"BHESC Pickup":"Customer Returned"};
   drawCheckin(o);
 }
@@ -1791,7 +1797,7 @@ function drawCheckin(o){
     ${chargesEditor(ci.charges)}
     <div class="field"><label for="ci-notes">Condition notes</label><textarea id="ci-notes" data-ci="notes" placeholder="Damage, cleanliness, hours, missing parts">${esc(ci.notes)}</textarea></div>
     <div class="subhead"><span>Returning to</span><span class="small" style="text-transform:none;letter-spacing:0">Where each asset is kept from now on</span></div>
-    <div class="lines">${o.lines.filter(l=>itemById(l.itemId)).map(l=>`<div class="line ret-line"><div><b>#${esc(l.itemId)}</b> ${esc(itemById(l.itemId)?.name||"")}<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" data-act="ci-maint" data-id="${esc(l.itemId)}" ${ci.maint[l.itemId]?"checked":""} style="accent-color:var(--accent)"> Needs service before the next rental</label></div><span></span>${returnLocSelect("data-ci-loc", l.itemId, ci.loc[l.itemId])}</div>`).join("")}</div>
+    <div class="lines">${o.lines.filter(l=>!l.backAt && itemById(l.itemId)).map(l=>`<div class="line ret-line"><div><b>#${esc(l.itemId)}</b> ${esc(itemById(l.itemId)?.name||"")}<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" data-act="ci-maint" data-id="${esc(l.itemId)}" ${ci.maint[l.itemId]?"checked":""} style="accent-color:var(--accent)"> Needs service before the next rental</label></div><span></span>${returnLocSelect("data-ci-loc", l.itemId, ci.loc[l.itemId])}</div>`).join("")}</div>
   </div>
   ${o.bills?.length?`<div class="infobox">${o.bills.length} cycle invoice${o.bills.length>1?"s":""} already sent for ${money(o.bills.reduce((t,b)=>t+b.total,0))}. The final invoice bills only what's left.</div>`:""}
   <footer><span class="total num">Final ${money(total)}</span><button class="btn" data-act="close">Cancel</button><button class="btn" data-act="ci-save">Complete check-in</button><button class="btn primary" data-act="ci-save" data-print="1">${ico("printer")} Check in &amp; ${o.cycle?"final invoice":"print invoice"}</button></footer>`);
@@ -2623,6 +2629,7 @@ mapPerm("admin","cust-archive cust-restore cust-del");
 mapPerm("users","user-new user-edit user-save user-del");
 mapPerm("assets","svc-info-edit svc-info-save svc-info-add svc-info-del svc-info-copy");
 mapPerm("shop","past-svc-new past-svc-save");
+mapPerm("orders","ln-return ln-return-save ln-swap ln-swap-save");
 const PAGE_PERM = {setup:"setup", users:"users", requests:"admin", request:"request", "my-requests":"request", "my-reports":"request"};
 
 let SESSION_ID = null;
@@ -2809,10 +2816,10 @@ function invoiceData(o, scope={}){
   else through = final ? orderRentalEnd(o) : (isOverdue(o) ? n : o.ret);
   const keys = cyc && (cn || final) ? (bill ? bill.keys||[] : unbilledKeys(o)) : null, has = k => !keys || keys.includes(k);
   const g = +S.settings.taxRate || 0;
-  const lines = (pieces && !pieces.length) ? [] : o.lines.map(l=>{ const it = itemById(l.itemId), p = pieces ? piecesRental(l, pieces) : priceLine(l, o.out, through);
+  const lines = (pieces && !pieces.length) ? [] : o.lines.map(l=>{ const it = itemById(l.itemId), p = pieces ? piecesRental(l, clipPieces(l, pieces)) : linePrice(l, o.out, through);
     const rates = [l.day!=null&&l.day!==""?money(l.day)+"/day":"", l.week!=null&&l.week!==""?money(l.week)+"/wk":"", l.month!=null&&l.month!==""?money(l.month)+"/mo":""].filter(Boolean).join(" · ");
     const tr = it && it.taxRate!=null && it.taxRate!=="" ? +it.taxRate : g;
-    return {id:l.itemId, name:it?.name||"(asset removed)", serial:it?.serial||"", days:p.days, label:p.label, rates, total:p.total, tax:p.total*tr/100}; });
+    return {id:l.itemId, name:(it?.name||"(asset removed)")+lineInvNote(l), serial:it?.serial||"", days:p.days, label:p.label, rates, total:p.total, tax:p.total*tr/100}; });
   const rental = lines.reduce((s,l)=>s+l.total,0);
   const bundleDisc = o.bundle ? lines.filter(l=>o.bundle.itemIds.includes(l.id)).reduce((s,l)=>s+l.total,0)*(+o.bundle.pct||0)/100 : 0;
   const delivery = has("delivery") ? (+o.delivery?.rate||0) * (+o.delivery?.trips||0) : 0;
@@ -3330,7 +3337,7 @@ document.addEventListener("click", e => {
     case "edit-order": openOrderForm(S.orders.find(o=>o.no===no)); break;
     case "dup-order": { const o = S.orders.find(x=>x.no===no); const d = newOrderDraft(); Object.assign(d,{customerId:o.customerId,locationId:o.locationId,lines:o.lines.map(l=>lineFrom(l.itemId)).filter(l=>itemById(l.itemId)),description:o.description,cycle:o.cycle,delivery:{...o.delivery},out:o.out,ret:o.ret}); draft=d; drawOrderForm(); break; }
     case "save-order": saveOrder(); break;
-    case "unpick": draft.lines = draft.lines.filter(l=>l.itemId!==ds.id); drawOrderForm(); break;
+    case "unpick": draft.lines = draft.lines.filter(l=>l.itemId!==ds.id || l.backAt); drawOrderForm(); break;
     case "dw-edit": ui.dash.edit = !ui.dash.edit; rerender(); break;
     case "dw-reset": { const u = me(); if (u){ delete u.dash; save(); } rerender(); toast("Dashboard reset to the default layout"); break; }
     case "dw-remove": dashEdit(l=>l.splice(+ds.i,1)); break;
@@ -3393,6 +3400,10 @@ document.addEventListener("click", e => {
     case "svc-info-del": svcInfoSync(); svcDraft.rows.splice(+ds.i,1); svcInfoDraw(); break;
     case "svc-info-copy": { svcInfoSync(); const src = itemById($("#svi-copy")?.value||""); if (!src?.serviceInfo?.length){ toast("Pick an asset that has service information"); break; } svcDraft.rows = svcDraft.rows.filter(r=>r.item||r.spec||r.notes).concat(JSON.parse(JSON.stringify(src.serviceInfo))); svcInfoDraw(); toast(`Copied ${src.serviceInfo.length} line${src.serviceInfo.length>1?"s":""} from #${src.id}`); break; }
     case "svc-info-save": svcInfoSave(); break;
+    case "ln-return": lineReturnForm(no, +ds.i); break;
+    case "ln-return-save": lineReturnSave(); break;
+    case "ln-swap": lineSwapForm(no, +ds.i); break;
+    case "ln-swap-save": lineSwapSave(); break;
     case "past-svc-new": pastSvcForm(ds.id); break;
     case "past-svc-save": pastSvcSave(); break;
     case "m-file-open": { const f = ds.mid ? S.maintenance.find(x=>x.id===ds.mid).files[+ds.i] : mdraft.files[+ds.i]; downloadData(f.name, f.data); break; }
@@ -3461,7 +3472,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target, ds = t.dataset;
-  if (ds.act==="pick"){ if (t.checked) draft.lines.push(lineFrom(ds.id)); else draft.lines = draft.lines.filter(l=>l.itemId!==ds.id); drawOrderForm(); return; }
+  if (ds.act==="pick"){ if (t.checked) draft.lines.push(lineFrom(ds.id)); else draft.lines = draft.lines.filter(l=>l.itemId!==ds.id || l.backAt); drawOrderForm(); return; }
   if (ds.act==="ci-maint"){ ci.maint[ds.id] = t.checked; return; }
   if (ds.act==="co-pick"){ if (t.checked) codraft.assets.push(ds.id); else codraft.assets = codraft.assets.filter(x=>x!==ds.id); drawCheckoutForm(); return; }
   if (ds.act==="co-sel"){ t.checked?ui.co.sel.add(ds.id):ui.co.sel.delete(ds.id); rerender(); return; }
@@ -3670,4 +3681,114 @@ function pastSvcSave(){
   itemLog(it, `Past service logged: ${srNo(m)} (${fmtDate(fd.date+"T00:00")})`);
   mdraft = null; save(); closeModal(); ui.asset.tab = "services"; rerender(); toast(`${srNo(m)} added to the service history`);
 }
+
+/* ---- 18. Return one asset / swap an asset on an order that's out (John, change log #13 and #14) ---- */
+const fmtAt = v => fmtDT(v).replace("<br>"," ");
+const fmtPlain = v => `${fmtDate(v)} ${String(v).slice(11,16)}`;
+function lineNote(l){
+  const bits = [];
+  (l.swaps||[]).forEach(s=>bits.push(`swapped in for #${esc(s.itemId)} on ${fmtDate(s.at)}`));
+  if (l.from) bits.push(`on from ${fmtAt(l.from)}${l.swapFrom?` (swapped in for #${esc(l.swapFrom)})`:""}`);
+  if (l.backAt) bits.push(`<b>${l.swapTo?`swapped out for #${esc(l.swapTo)}`:"returned"} ${fmtAt(l.backAt)}</b>`);
+  return bits.length ? " · " + bits.join(" · ") : "";
+}
+function lineInvNote(l){
+  const bits = [];
+  if (l.from) bits.push(`from ${fmtDate(l.from)}`);
+  if (l.backAt) bits.push(`${l.swapTo?"swapped out":"returned"} ${fmtDate(l.backAt)}`);
+  (l.swaps||[]).forEach(s=>bits.push(`replaced #${s.itemId} ${fmtDate(s.at)}`));
+  return bits.length ? ` (${bits.join(", ")})` : "";
+}
+function lineActs(o, i){
+  const l = o.lines[i]; if (!l || l.backAt || o.status!=="Rented Out" || !can("orders")) return "";
+  const out = o.lines.filter(x=>!x.backAt).length;
+  return `<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn sm" data-act="ln-swap" data-no="${o.no}" data-i="${i}">Swap</button>${out>1?`<button class="btn sm" data-act="ln-return" data-no="${o.no}" data-i="${i}">Return this one</button>`:`<span class="small muted" style="align-self:center">Last asset out: use Check in to return it</span>`}</div>`;
+}
+let lnDraft = null;
+function lnTimeOk(o, at){
+  if (!at || !parseD(at)) return "Enter the date and time";
+  if (parseD(at) <= parseD(o.out)) return `It has to be after the order went out (${fmtPlain(o.out)})`;
+  if (parseD(at) > new Date(now().getTime() + 15*60000)) return "That's in the future. Do this when it actually happens";
+  const l = o.lines[lnDraft.i]; if (l.from && parseD(at) <= parseD(l.from)) return `It has to be after this asset went out (${fmtPlain(l.from)})`;
+  const last = (l.swaps||[]).slice(-1)[0]; if (last && parseD(at) <= parseD(last.at)) return `It has to be after the last swap (${fmtPlain(last.at)})`;
+  return "";
+}
+function lineReturnForm(no, i){
+  const o = S.orders.find(x=>x.no===no), l = o?.lines[i]; if (!l || l.backAt) return;
+  const it = itemById(l.itemId); lnDraft = {no, i};
+  openModal(`<header><h2>Return #${esc(l.itemId)} from order #${o.no}</h2><button class="x" data-act="close" aria-label="Close">×</button></header>
+  <div class="mbody">
+    <div class="small muted">${esc(it?.name||"")}. The rest of the order stays out. Rental for this asset stops at the time below, and it's available to rent again.</div>
+    <div class="form">
+      <div class="field"><label for="lr-at">Returned at</label><input id="lr-at" type="datetime-local" value="${esc(toLocalInput(now()))}"></div>
+      <div class="field"><label for="lr-loc">Returning to</label>${returnLocSelect("data-lr-loc", l.itemId, it?.locationId || yardId()).replace('<select ','<select id="lr-loc" ')}</div>
+      <div class="field full"><label for="lr-notes">Condition notes</label><textarea id="lr-notes" placeholder="Damage, cleanliness, hours, missing parts"></textarea></div>
+      <div class="field full"><label class="code-opt" style="border:0;padding:0"><input type="checkbox" id="lr-maint"><span>Needs service before the next rental</span></label></div>
+    </div>
+    <div class="infobox">Return charges (fuel, cleaning) go on the order: use Edit, Other charges. They're billed on the order's invoice when it's checked in.</div>
+  </div>
+  <footer><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ln-return-save">Return #${esc(l.itemId)}</button></footer>`, "narrow");
+}
+function lineReturnSave(){
+  const o = S.orders.find(x=>x.no===lnDraft?.no), l = o?.lines[lnDraft.i]; if (!l || l.backAt) return;
+  const at = $("#lr-at").value, bad = lnTimeOk(o, at); if (bad){ toast(bad); $("#lr-at").focus(); return; }
+  if (o.lines.filter(x=>!x.backAt).length < 2){ toast("That's the last asset out on this order. Use Check in."); return; }
+  const notes = $("#lr-notes").value.trim(), loc = $("#lr-loc").value, svc = $("#lr-maint").checked;
+  l.backAt = at; if (notes) l.backNotes = notes;
+  (o.log ||= []).push({by:myName(), at:toLocalInput(now()), text:`#${l.itemId} returned ${fmtPlain(at)}, rest of the order still out${notes?`: ${notes}`:""}`});
+  applyReturnLocation(l.itemId, loc, `returned from order #${o.no}`);
+  const it = itemById(l.itemId); if (it) itemLog(it, `Returned from order #${o.no} (rest of the order still out)`);
+  if (svc) newSR({itemId:l.itemId, date:at.slice(0,10), type:"Corrective maintenance", severity:"Medium", opStatus:"Degraded", stage:"Accepted", desc:`From return on order #${o.no}${notes?": "+notes:""}`, why:`returned on order #${o.no}`});
+  const no = o.no; lnDraft = null; save(); viewOrder(no); rerender(); toast(`#${l.itemId} returned. Order #${no} is still out.`);
+}
+function swapCandidates(o, l, at){
+  const old = itemById(l.itemId), onOrder = new Set(o.lines.map(x=>x.itemId));
+  const ok = S.items.filter(it=>it.status!=="Retired" && !it.shopOnly && !onOrder.has(it.id) && itemStatus(it)==="Available" && !conflicts(it.id, at, isOverdue(o) ? toLocalInput(new Date(now().getTime()+DAY)) : o.ret, o.no).length);
+  const same = ok.filter(it=>old && it.category===old.category);
+  return {same, other: ok.filter(it=>!same.includes(it))};
+}
+function lineSwapForm(no, i){
+  const o = S.orders.find(x=>x.no===no), l = o?.lines[i]; if (!l || l.backAt) return;
+  const it = itemById(l.itemId), at = toLocalInput(now()); lnDraft = {no, i};
+  const c = swapCandidates(o, l, at), opt = x => `<option value="${esc(x.id)}">#${esc(x.id)} ${esc(x.name)}${x.month!=null&&x.month!==""?` · ${money0(x.month)}/mo`:""}</option>`;
+  const none = !c.same.length && !c.other.length;
+  openModal(`<header><h2>Swap #${esc(l.itemId)} on order #${o.no}</h2><button class="x" data-act="close" aria-label="Close">×</button></header>
+  <div class="mbody">
+    <div class="small muted">Take back <b>#${esc(l.itemId)} ${esc(it?.name||"")}</b> and send another asset in its place. The rest of the order doesn't change.</div>
+    <div class="form">
+      <div class="field full"><label for="ls-new">Replacement asset</label>${none?`<div class="warnbox" style="margin:0">No asset is available for the rest of this order's dates.</div>`:`<select id="ls-new">${c.same.length?`<optgroup label="Same group: ${esc(it?.category||"")}">${c.same.map(opt).join("")}</optgroup>`:""}${c.other.length?`<optgroup label="Other available assets">${c.other.map(opt).join("")}</optgroup>`:""}</select><span class="hint">Only assets that are available now and free through the order's return date.</span>`}</div>
+      <div class="field"><label for="ls-at">Swapped at</label><input id="ls-at" type="datetime-local" value="${esc(at)}"></div>
+      <div class="field"><label for="ls-loc">#${esc(l.itemId)} goes back to</label>${returnLocSelect("data-ls-loc", l.itemId, it?.locationId || yardId()).replace('<select ','<select id="ls-loc" ')}</div>
+      <div class="field full"><label>Billing</label><div class="seg big" role="radiogroup" aria-label="Billing for the swap">
+        <label class="on"><input type="radio" name="ls-bill" value="keep" checked><b>Keep the same rental</b><small>One continuous rental at this line's rates (${[l.day!=null&&l.day!==""?money0(l.day)+"/day":"", l.week!=null&&l.week!==""?money0(l.week)+"/wk":"", l.month!=null&&l.month!==""?money0(l.month)+"/mo":""].filter(Boolean).join(" · ")||"no rates"}). Best for a like-for-like swap.</small></label>
+        <label><input type="radio" name="ls-bill" value="split"><b>Bill each asset separately</b><small>#${esc(l.itemId)} stops at the swap time; the new asset starts then, at its own rates.</small></label></div></div>
+      <div class="field full"><label for="ls-notes">Reason / notes</label><input id="ls-notes" placeholder="Hydraulic leak, swapped for a working unit"></div>
+      <div class="field full"><label class="code-opt" style="border:0;padding:0"><input type="checkbox" id="ls-maint"><span>#${esc(l.itemId)} needs service before the next rental</span></label></div>
+    </div>
+  </div>
+  <footer><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ln-swap-save" ${none?"disabled":""}>Swap</button></footer>`, "narrow");
+}
+function lineSwapSave(){
+  const o = S.orders.find(x=>x.no===lnDraft?.no), l = o?.lines[lnDraft.i]; if (!l || l.backAt) return;
+  const at = $("#ls-at").value, bad = lnTimeOk(o, at); if (bad){ toast(bad); $("#ls-at").focus(); return; }
+  const nid = $("#ls-new")?.value, nit = itemById(nid); if (!nit){ toast("Pick the replacement asset"); return; }
+  const c = swapCandidates(o, l, at); if (!c.same.concat(c.other).includes(nit)){ toast(`#${nid} isn't available any more. Pick another.`); lineSwapForm(o.no, lnDraft.i); return; }
+  const oldId = l.itemId, mode = document.querySelector('input[name="ls-bill"]:checked')?.value || "keep";
+  const notes = $("#ls-notes").value.trim(), loc = $("#ls-loc").value, svc = $("#ls-maint").checked, by = myName();
+  if (mode === "split"){
+    l.backAt = at; l.swapTo = nid; if (notes) l.backNotes = notes;
+    o.lines.push({...lineFrom(nid), from:at, swapFrom:oldId});
+  } else {
+    (l.swaps ||= []).push({itemId:oldId, at, by, note:notes});
+    l.itemId = nid;
+    if (o.bundle?.itemIds?.includes(oldId)) o.bundle.itemIds = o.bundle.itemIds.map(x=>x===oldId?nid:x);
+  }
+  (o.log ||= []).push({by, at:toLocalInput(now()), text:`#${oldId} swapped for #${nid} at ${fmtPlain(at)} (${mode==="split"?"billed separately":"same rental continues"})${notes?`: ${notes}`:""}`});
+  applyReturnLocation(oldId, loc, `swapped out of order #${o.no}`);
+  const oi = itemById(oldId); if (oi) itemLog(oi, `Swapped out of order #${o.no} for #${nid}${notes?`: ${notes}`:""}`);
+  itemLog(nit, `Swapped into order #${o.no} in place of #${oldId}`);
+  if (svc) newSR({itemId:oldId, date:at.slice(0,10), type:"Corrective maintenance", severity:"Medium", opStatus:"Degraded", stage:"Accepted", desc:`Swapped out of order #${o.no}${notes?": "+notes:""}`, why:`swapped out of order #${o.no}`});
+  const no = o.no; lnDraft = null; save(); viewOrder(no); rerender(); toast(`#${oldId} swapped for #${nid} on order #${no}`);
+}
+document.addEventListener("change", e => { const r = e.target; if (r.name === "ls-bill") r.closest(".seg")?.querySelectorAll("label").forEach(lb=>lb.classList.toggle("on", lb.contains(r))); });
 
