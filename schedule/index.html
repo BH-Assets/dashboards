@@ -39,6 +39,8 @@
 .sd-pg .bh-side-item.is-off{opacity:.4;pointer-events:none}
 .sd-rk-tiles{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))!important}.sd-rk-tiles .sd-tile b{font-size:26px;white-space:nowrap}
 .sd-rk-in{width:72px;min-height:34px;text-align:right;padding:4px 8px}.sd-rk-act{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.sd-signcard{margin-bottom:16px;border-top:4px solid var(--ink)}.sd-signcard p{margin:6px 0 14px;max-width:70ch}
+.sd-signcard:not([hidden])~#empty{display:none}
 /* summary band, no photo */
 .sd-sum{background:#fff;border-bottom:1px solid var(--line)}
 .sd-sum-row{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;flex-wrap:wrap;padding-top:22px!important;padding-bottom:22px!important}
@@ -299,6 +301,8 @@ header.lh{background:#fff;border-bottom:1px solid var(--line);position:sticky;to
   </div></section>
 <main class="wrap page sd-drop" id="main">
     <div class="sd-printhead" id="printhead"></div>
+    <div id="sd-signcard" class="bh-panel sd-signcard" hidden><div class="sd-panel-h"><h2 class="bh-section-title" id="sd-signh">Sign in to see the jobs</h2></div>
+      <p id="sd-signp">The Schedule Desk reads the jobs from SharePoint with your Bailey-Harris account.</p><button class="bh-btn" id="sd-signbtn">Sign in</button></div>
     <div id="empty" class="sd-empty"><div class="bh-panel">
       <div class="sd-panel-h"><h2 class="bh-section-title">Start with a job's updates</h2></div>
       <ol>
@@ -1242,24 +1246,31 @@ const SP=(()=>{
   async function G(p,opt={}){const t=await token();return fetch(p.startsWith("http")?p:GRAPH+p,{...opt,headers:{Authorization:"Bearer "+t,...(opt.headers||{})}});}
   async function json(r){try{return await r.json();}catch(e){return null;}}
   const onStatus=()=>status(`Shared through SharePoint · ${LIBRARY} on ${SP_PATH} · signed in as ${STORE_ME}`,"is-on",{label:"Refresh",go:()=>api.refresh(true)});
+  // Viewers (Ben, PMs) land here from a link: say plainly why nothing shows, and send them to sign in once per visit (17 Dec 2026)
+  function signCard(h,p,label,go){const c=$("sd-signcard");if(!c)return;c.hidden=!h;if(!h)return;$("sd-signh").textContent=h;$("sd-signp").textContent=p;
+    const b=$("sd-signbtn");b.hidden=!go;b.textContent=label||"Sign in";b.onclick=go||null;}
+  function autoSignIn(go){let once=false;try{once=sessionStorage.getItem("sd-autosignin")==="1";sessionStorage.setItem("sd-autosignin","1");}catch(e){once=true;}if(!once)go();}
   api.connect=async function(){
     if(typeof msal==="undefined")return status("Not connected: the sign-in script didn't load. Files stay in this browser.","is-off");
     try{
       app=new msal.PublicClientApplication({auth:{clientId:CLIENT_ID,authority:"https://login.microsoftonline.com/"+TENANT_ID,redirectUri:location.origin+"/schedule/",navigateToLoginRequestUrl:false},cache:{cacheLocation:"localStorage",storeAuthStateInCookie:false},system:{iframeHashTimeout:10000}});
       await app.initialize();await app.handleRedirectPromise();
       acct=app.getAllAccounts()[0];
-      if(!acct)return status("Not signed in. Uploads and tags stay in this browser until you sign in.","is-off",{label:"Sign in",go:()=>app.loginRedirect({scopes:SCOPES})});
+      if(!acct){const go=()=>app.loginRedirect({scopes:SCOPES});signCard("Sign in to see the jobs","The Schedule Desk reads the jobs from SharePoint with your Bailey-Harris account. Sign in once and it remembers you.","Sign in",go);autoSignIn(go);
+        return status("Not signed in. Uploads and tags stay in this browser until you sign in.","is-off",{label:"Sign in",go});}
       app.setActiveAccount(acct);STORE_ME=acct.name||acct.username||"";
       const site=await G("/sites/"+SP_HOST+":"+SP_PATH+"?$select=id");
-      if(!site.ok)return status(`Not connected: SharePoint returned HTTP ${site.status} for ${SP_PATH}. Files stay in this browser.`,"is-bad");
+      if(!site.ok){if(site.status===403||site.status===404)signCard("You don't have access to the schedules yet",`You're signed in as ${STORE_ME}, but SharePoint didn't let this account read the Schedule Desk site. Ask Tiffany Blackmon to add you.`);
+        return status(`Not connected: SharePoint returned HTTP ${site.status} for ${SP_PATH}. Files stay in this browser.`,"is-bad");}
       const sid=(await json(site)).id;
       const dr=await G("/sites/"+sid+"/drives?$select=id,name");const d=((await json(dr))||{}).value||[];
       const drive=d.find(x=>x.name===LIBRARY);if(!drive)return status(`Not connected: no ${LIBRARY} library on ${SP_PATH}. Files stay in this browser.`,"is-bad");
-      driveId=drive.id;ok=true;
+      driveId=drive.id;ok=true;signCard(null);try{sessionStorage.removeItem("sd-autosignin");}catch(e){}
       await api.loadProcore();
       await api.refresh();onStatus();
     }catch(e){
-      if(e instanceof NeedSignIn)return status(`Sign-in needs you to confirm (${e.message||"session expired"}). Uploads and tags stay in this browser until you do.`,"is-off",{label:"Sign in",go:()=>app.acquireTokenRedirect({scopes:SCOPES,account:acct})});
+      if(e instanceof NeedSignIn){const go=()=>app.acquireTokenRedirect({scopes:SCOPES,account:acct});signCard("Sign in again to see the jobs","Your Microsoft sign-in needs refreshing before the desk can read the schedules from SharePoint.","Sign in",go);autoSignIn(go);
+        return status(`Sign-in needs you to confirm (${e.message||"session expired"}). Uploads and tags stay in this browser until you do.`,"is-off",{label:"Sign in",go});}
       status("Not connected: "+(e.message||e)+". Files stay in this browser.","is-bad");}};
   api.refresh=async function(force){
     if(!ok)return;
